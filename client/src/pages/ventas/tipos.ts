@@ -1,0 +1,64 @@
+import type { EstadoDocumentoVenta, TipoDocumentoVenta } from '../../../../shared/ventas.ts';
+import type { Rol } from '../../../../shared/roles.ts';
+
+export interface DocumentoResumen {
+  id: number;
+  tipo: TipoDocumentoVenta;
+  folio: number;
+  estado: EstadoDocumentoVenta;
+  fecha: string;
+  fechaVencimiento: string | null;
+  terceroId: number | null;
+  clienteRut: string | null;
+  clienteRazonSocial: string | null;
+  neto: number;
+  exento: number;
+  iva: number;
+  total: number;
+  referenciaId: number | null;
+}
+
+export interface LineaGuardada {
+  id: number;
+  orden: number;
+  productoId: number | null;
+  codigo: string | null;
+  descripcion: string;
+  cantidad: number;
+  unidad: string;
+  precioUnitario: number;
+  descuento: number;
+  exento: boolean;
+  monto: number;
+}
+
+interface Vinculado {
+  id: number;
+  tipo: TipoDocumentoVenta;
+  folio: number;
+  fecha: string;
+  total: number;
+  estado?: EstadoDocumentoVenta;
+}
+
+export interface DocumentoCompleto extends DocumentoResumen {
+  nombreTipo: string;
+  clienteGiro: string | null;
+  clienteDireccion: string | null;
+  clienteComuna: string | null;
+  clienteCiudad: string | null;
+  motivo: string | null;
+  observaciones: string | null;
+  creadoEn: string;
+  anuladoEn: string | null;
+  lineas: LineaGuardada[];
+  referencia: Vinculado | null;
+  derivados: Vinculado[];
+  saldo: number;
+}
+
+/** Quién puede emitir cada documento. Contabilidad solo emite notas de crédito. */
+export function puedeEmitir(rol: Rol | undefined, tipo: TipoDocumentoVenta): boolean {
+  if (rol === 'administrador' || rol === 'ventas') return true;
+  return rol === 'contabilidad' && tipo === 'nota_credito';
+}

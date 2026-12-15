@@ -15,6 +15,13 @@
       "when": 1797364369742,
       "tag": "0001_maestros",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797364828718,
+      "tag": "0002_ventas",
+      "breakpoints": true
     }
   ]
 }

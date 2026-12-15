@@ -10,7 +10,7 @@ Se construye por etapas, en el orden del informe de investigación. Esta rama co
 | --- | --- | --- |
 | 0. Base | Acceso con roles, varias empresas, datos de la empresa, usuarios, documentos (subir y descargar), RUT, IVA, auditoría | Lista |
 | 1. Maestros | Plan de cuentas (importar y exportar Excel, plan base), clientes, proveedores, productos y servicios, todos con importación y exportación a Excel | Lista |
-| 2. Ventas | Cotización, factura, boleta y nota de crédito internas, con PDF | Pendiente |
+| 2. Ventas | Cotización, factura, boleta y nota de crédito internas, con PDF y listado a Excel | Lista |
 | 3. Inventario | Bodegas, stock por bodega, movimientos, costo promedio | Pendiente |
 | 4. Compras | Facturas de proveedores y cuentas por pagar | Pendiente |
 | 5. Contabilidad | Asientos manuales y automáticos, asientos desde Excel, libro diario, mayor y balance de 8 columnas exportables a Excel | Pendiente |
@@ -108,6 +108,17 @@ TEST_DATABASE_URL=postgres://usuario:clave@localhost:5432/erp_test npm test
 - Cada lista tiene **plantilla**, **importar** y **exportar** en `.xlsx`. La importación primero revisa el archivo y muestra los errores por fila; recién al confirmar guarda, todo o nada. Si el código o RUT ya existe, se actualiza solo con las columnas que trae el Excel.
 - Los encabezados se reconocen sin importar tildes ni mayúsculas, y con nombres comunes (por ejemplo "Cód." o "Descripción").
 
+## Ventas
+
+- **Documentos:** cotización, factura, boleta y nota de crédito. Cada tipo lleva su propio folio correlativo por empresa, sin saltos ni repetidos.
+- **Son internos.** Hasta la etapa de facturación electrónica no se envían al SII: el PDF lo dice en rojo ("documento interno sin validez tributaria") y los folios son solo de este sistema. Sirven para ordenar las ventas, cotizar y tener los montos listos para contabilidad.
+- **Montos:** precio neto por línea, cantidades con hasta 3 decimales, descuento en pesos por línea y líneas exentas. Cada línea se redondea al peso y el IVA se calcula una vez sobre el neto total.
+- **Cotizaciones:** duran 30 días, se pueden anular y se convierten en factura o boleta una sola vez.
+- **Notas de crédito:** corrigen una factura o boleta del mismo cliente y no pueden superar lo que queda por corregir. Las facturas y boletas no se anulan ni se editan.
+- **Vencimiento:** la factura vence según el plazo de pago del cliente.
+- **Permisos:** todos ven las ventas; emiten administración y ventas; contabilidad puede emitir notas de crédito.
+- **Descargas:** PDF de cada documento y listado a Excel con filtros, con las notas de crédito en negativo para que la suma dé la venta real.
+
 ## Documentos
 
 - Formatos: PDF, PNG, JPG, Word (.docx), Excel (.xlsx), CSV, XML y texto, hasta 10 MB.
@@ -125,7 +136,7 @@ server/            API (Express)
   db/              Esquema y migraciones
   middleware/      Sesión, empresa activa y roles
   routes/          Rutas de la API
-  services/        Sesión, auditoría, documentos y Excel
+  services/        Sesión, auditoría, documentos, Excel, ventas y PDF
 shared/            Código común: RUT, IVA, formatos, validaciones, plan de cuentas
 drizzle/           Migraciones SQL generadas
 tests/             Pruebas

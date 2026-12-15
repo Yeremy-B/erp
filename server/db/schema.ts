@@ -13,10 +13,14 @@ import {
   customType,
   bigint,
   uniqueIndex,
+  date,
+  numeric,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import { ROLES } from '../../shared/roles.ts';
 import { TIPOS_CUENTA } from '../../shared/contabilidad.ts';
 import { TIPOS_PRODUCTO } from '../../shared/maestros.ts';
+import { ESTADOS_DOCUMENTO_VENTA, TIPOS_DOCUMENTO_VENTA } from '../../shared/ventas.ts';
 
 /**
  * Regla para todos los módulos que vienen: cada tabla de negocio lleva empresa_id,
@@ -199,4 +203,77 @@ export const productos = pgTable(
     creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex('productos_empresa_codigo_uq').on(t.empresaId, t.codigo)],
+);
+
+// ─── Ventas ──────────────────────────────────────────────────────────────────
+
+export const tipoDocumentoVentaEnum = pgEnum('tipo_documento_venta', TIPOS_DOCUMENTO_VENTA);
+export const estadoDocumentoVentaEnum = pgEnum('estado_documento_venta', ESTADOS_DOCUMENTO_VENTA);
+
+/**
+ * Cotizaciones, facturas, boletas y notas de crédito. Un documento emitido no se edita
+ * ni se borra: una factura o boleta se corrige con nota de crédito, y una cotización se anula.
+ * Los datos del cliente se copian al emitir, para que el documento no cambie si después
+ * se edita la ficha del cliente.
+ */
+export const documentosVenta = pgTable(
+  'documentos_venta',
+  {
+    id: serial('id').primaryKey(),
+    empresaId: integer('empresa_id')
+      .notNull()
+      .references(() => empresas.id, { onDelete: 'cascade' }),
+    tipo: tipoDocumentoVentaEnum('tipo').notNull(),
+    /** Correlativo interno por empresa y tipo de documento. */
+    folio: integer('folio').notNull(),
+    estado: estadoDocumentoVentaEnum('estado').notNull().default('emitido'),
+    fecha: date('fecha', { mode: 'string' }).notNull(),
+    fechaVencimiento: date('fecha_vencimiento', { mode: 'string' }),
+    terceroId: integer('tercero_id').references(() => terceros.id, { onDelete: 'restrict' }),
+    clienteRut: varchar('cliente_rut', { length: 12 }),
+    clienteRazonSocial: varchar('cliente_razon_social', { length: 200 }),
+    clienteGiro: varchar('cliente_giro', { length: 200 }),
+    clienteDireccion: varchar('cliente_direccion', { length: 200 }),
+    clienteComuna: varchar('cliente_comuna', { length: 100 }),
+    clienteCiudad: varchar('cliente_ciudad', { length: 100 }),
+    neto: bigint('neto', { mode: 'number' }).notNull(),
+    exento: bigint('exento', { mode: 'number' }).notNull(),
+    iva: bigint('iva', { mode: 'number' }).notNull(),
+    total: bigint('total', { mode: 'number' }).notNull(),
+    referenciaId: integer('referencia_id').references((): AnyPgColumn => documentosVenta.id, { onDelete: 'restrict' }),
+    motivo: varchar('motivo', { length: 200 }),
+    observaciones: varchar('observaciones', { length: 1000 }),
+    creadoPor: integer('creado_por').references(() => usuarios.id, { onDelete: 'set null' }),
+    creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
+    anuladoPor: integer('anulado_por').references(() => usuarios.id, { onDelete: 'set null' }),
+    anuladoEn: timestamp('anulado_en', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('documentos_venta_folio_uq').on(t.empresaId, t.tipo, t.folio),
+    index('documentos_venta_fecha_idx').on(t.empresaId, t.fecha),
+    index('documentos_venta_tercero_idx').on(t.empresaId, t.terceroId),
+    index('documentos_venta_referencia_idx').on(t.referenciaId),
+  ],
+);
+
+export const documentoVentaLineas = pgTable(
+  'documento_venta_lineas',
+  {
+    id: serial('id').primaryKey(),
+    documentoId: integer('documento_id')
+      .notNull()
+      .references(() => documentosVenta.id, { onDelete: 'cascade' }),
+    orden: integer('orden').notNull(),
+    productoId: integer('producto_id').references(() => productos.id, { onDelete: 'set null' }),
+    codigo: varchar('codigo', { length: 40 }),
+    descripcion: varchar('descripcion', { length: 300 }).notNull(),
+    cantidad: numeric('cantidad', { precision: 14, scale: 3, mode: 'number' }).notNull(),
+    unidad: varchar('unidad', { length: 20 }).notNull(),
+    precioUnitario: bigint('precio_unitario', { mode: 'number' }).notNull(),
+    descuento: bigint('descuento', { mode: 'number' }).notNull().default(0),
+    exento: boolean('exento').notNull().default(false),
+    /** Neto de la línea ya calculado: cantidad × precio − descuento. */
+    monto: bigint('monto', { mode: 'number' }).notNull(),
+  },
+  (t) => [index('documento_venta_lineas_documento_idx').on(t.documentoId)],
 );

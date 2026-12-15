@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useSesion } from './sesion.tsx';
 import { Layout } from './components/Layout.tsx';
 import { PantallaCentrada, Cargando } from './components/ui.tsx';
@@ -17,11 +17,13 @@ import { Documentos } from './pages/Documentos.tsx';
 import { PlanDeCuentas } from './pages/maestros/PlanDeCuentas.tsx';
 import { Terceros } from './pages/maestros/Terceros.tsx';
 import { Productos } from './pages/maestros/Productos.tsx';
+import { Ventas } from './pages/ventas/Ventas.tsx';
+import { NuevoDocumento } from './pages/ventas/NuevoDocumento.tsx';
+import { DetalleDocumento } from './pages/ventas/DetalleDocumento.tsx';
 
 const PROXIMOS: [string, string][] = [
   ['/rrhh', 'Recursos humanos'],
   ['/contabilidad', 'Contabilidad'],
-  ['/ventas', 'Ventas'],
   ['/compras', 'Compras'],
   ['/inventario', 'Inventario'],
   ['/reportes', 'Reportes'],
@@ -29,6 +31,7 @@ const PROXIMOS: [string, string][] = [
 
 export function App() {
   const { estado, sesion, cargando, errorConexion, recargar } = useSesion();
+  const location = useLocation();
 
   if (cargando && !estado) {
     return (
@@ -54,6 +57,9 @@ export function App() {
         <Route path="maestros/clientes" element={<Terceros tipo="cliente" />} />
         <Route path="maestros/proveedores" element={<Terceros tipo="proveedor" />} />
         <Route path="maestros/productos" element={<Productos />} />
+        <Route path="ventas" element={<Ventas />} />
+        <Route path="ventas/nuevo" element={<NuevoDocumento key={location.search} />} />
+        <Route path="ventas/:id" element={<DetalleDocumento />} />
         {PROXIMOS.map(([ruta, titulo]) => (
           <Route key={ruta} path={ruta} element={<Proximamente titulo={titulo} />} />
         ))}
