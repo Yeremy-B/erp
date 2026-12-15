@@ -28,7 +28,7 @@ import {
   aMilesimas,
   bodegaSchema,
   costoPromedio,
-  costoDeSalida,
+  proporcion,
   movimientoManualSchema,
 } from '../../shared/inventario.ts';
 
@@ -151,7 +151,7 @@ async function consultarExistencias(empresaId: number, q: Record<string, unknown
       cantidad: Number(f.cantidad),
       costoPromedio: costoPromedio(totalMil / 1000, valorTotal),
       // El valor de una bodega es su parte del valor total del producto.
-      valor: mil === totalMil ? valorTotal : costoDeSalida(mil, totalMil, valorTotal),
+      valor: mil === totalMil ? valorTotal : totalMil === 0 ? 0 : proporcion(valorTotal, mil, totalMil),
     };
   });
 }

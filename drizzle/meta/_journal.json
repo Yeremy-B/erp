@@ -50,6 +50,13 @@
       "when": 1797367550474,
       "tag": "0006_cobros",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797368128538,
+      "tag": "0007_venta_sin_stock",
+      "breakpoints": true
     }
   ]
 }

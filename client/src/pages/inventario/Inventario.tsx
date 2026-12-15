@@ -220,7 +220,10 @@ function Existencias({ bodegas, recarga, alMover }: { bodegas: Bodega[]; recarga
                     </Link>
                   </td>
                   <td className="px-4 py-2">{e.bodega}</td>
-                  <td className="px-4 py-2 text-right whitespace-nowrap">
+                  <td
+                    className={`px-4 py-2 text-right whitespace-nowrap ${e.cantidad < 0 ? 'font-medium text-red-700' : ''}`}
+                    title={e.cantidad < 0 ? 'Vendido sin stock: se regulariza cuando entre la mercadería' : undefined}
+                  >
                     {formatearCantidad(e.cantidad)} {e.unidad}
                   </td>
                   <td className="px-4 py-2 text-right whitespace-nowrap">{formatearPesos(Math.round(e.costoPromedio))}</td>

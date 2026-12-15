@@ -17,6 +17,7 @@ export const TIPOS_MOVIMIENTO = [
   'compra',
   'devolucion_compra',
   'anulacion_compra',
+  'ajuste_costo_venta',
 ] as const;
 export type TipoMovimiento = (typeof TIPOS_MOVIMIENTO)[number];
 
@@ -31,6 +32,7 @@ export const NOMBRE_TIPO_MOVIMIENTO: Record<TipoMovimiento, string> = {
   compra: 'Compra',
   devolucion_compra: 'Devolución a proveedor',
   anulacion_compra: 'Anulación de compra',
+  ajuste_costo_venta: 'Ajuste de costo por venta sin stock',
 };
 
 /** Movimientos que una persona registra a mano. Los demás nacen de otros documentos. */
@@ -66,10 +68,61 @@ export function costoDeSalida(salidaMil: number, totalMil: number, valorTotal: n
   return Number((BigInt(valorTotal) * BigInt(salidaMil) * 2n + BigInt(totalMil)) / (2n * BigInt(totalMil)));
 }
 
-/** Costo unitario promedio con hasta 2 decimales, para mostrar. */
+/** a × b / c redondeado al peso más cercano (c distinto de cero), sin perder precisión. */
+export function proporcion(a: number, b: number, c: number): number {
+  let num = BigInt(a) * BigInt(b);
+  let den = BigInt(c);
+  if (den < 0n) {
+    num = -num;
+    den = -den;
+  }
+  const signo = num < 0n ? -1n : 1n;
+  return Number(signo * ((signo * num * 2n + den) / (2n * den)));
+}
+
+/** Último costo conocido de un producto: valor en pesos de una cantidad en milésimas. */
+export interface CostoReferencia {
+  valor: number;
+  milesimas: number;
+}
+
+/**
+ * Costo (positivo) de una salida que puede dejar el stock negativo, como una venta sin stock.
+ * Mientras alcanza, sale al costo promedio como siempre. Lo que falta sale al mismo promedio; si
+ * ya no queda stock valorizado, al último costo conocido del producto (o a cero si nunca tuvo uno).
+ */
+export function costoDeSalidaPromedio(
+  salidaMil: number,
+  totalMil: number,
+  valorTotal: number,
+  referencia: CostoReferencia | null,
+): number {
+  if (salidaMil <= totalMil) return costoDeSalida(salidaMil, totalMil, valorTotal);
+  if (totalMil > 0) return valorTotal + proporcion(valorTotal, salidaMil - totalMil, totalMil);
+  if (totalMil < 0 && valorTotal < 0) return proporcion(valorTotal, salidaMil, totalMil);
+  if (referencia && referencia.milesimas > 0) return proporcion(referencia.valor, salidaMil, referencia.milesimas);
+  return 0;
+}
+
+/**
+ * Cuando entra mercadería y el stock estaba negativo, la parte que cubre lo vendido sin stock
+ * se costeó al promedio de ese momento. Devuelve la diferencia entre lo que cuesta de verdad
+ * esa parte (al costo de la entrada) y lo que se registró: positiva si lo vendido costó más.
+ */
+export function diferenciaAlCubrir(entradaMil: number, costoEntrada: number, totalMil: number, valorTotal: number): number {
+  if (totalMil >= 0 || entradaMil <= 0) return 0;
+  const negativoMil = -totalMil;
+  const cubiertoMil = Math.min(entradaMil, negativoMil);
+  const registrado = cubiertoMil === negativoMil ? -valorTotal : proporcion(-valorTotal, cubiertoMil, negativoMil);
+  const real = cubiertoMil === entradaMil ? costoEntrada : proporcion(costoEntrada, cubiertoMil, entradaMil);
+  return real - registrado;
+}
+
+/** Costo unitario promedio con hasta 2 decimales, para mostrar. Con stock negativo, el que se usa al vender. */
 export function costoPromedio(cantidad: number, valor: number): number {
-  if (cantidad <= 0) return 0;
-  return Math.round((valor / cantidad) * 100) / 100;
+  if (cantidad === 0) return 0;
+  const promedio = valor / cantidad;
+  return promedio > 0 ? Math.round(promedio * 100) / 100 : 0;
 }
 
 const textoOpcional = (max: number) =>

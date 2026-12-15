@@ -442,7 +442,7 @@ async function movimientosDelMes(db: Conexion, empresaId: number, tipo: TipoCent
     const filas = await db.execute<{ devolucion: boolean; costo: string }>(sql`
       select tipo = 'devolucion_venta' as devolucion, sum(costo) as costo
       from movimientos_inventario
-      where empresa_id = ${empresaId} and tipo in ('venta', 'devolucion_venta') and fecha between ${desde} and ${hasta}
+      where empresa_id = ${empresaId} and tipo in ('venta', 'devolucion_venta', 'ajuste_costo_venta') and fecha between ${desde} and ${hasta}
       group by 1`);
     for (const f of filas) {
       const costo = -num(f.costo); // las ventas salen con costo negativo

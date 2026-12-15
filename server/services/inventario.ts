@@ -1,9 +1,17 @@
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../db/index.ts';
 import { bodegas, costosProducto, existencias, movimientosInventario, productos } from '../db/schema.ts';
 import { ErrorNegocio } from './errores.ts';
 import { formatearCantidad } from '../../shared/formato.ts';
-import { costoDeSalida, valorDeCantidad, type TipoMovimiento } from '../../shared/inventario.ts';
+import {
+  costoDeSalida,
+  costoDeSalidaPromedio,
+  diferenciaAlCubrir,
+  proporcion,
+  valorDeCantidad,
+  type CostoReferencia,
+  type TipoMovimiento,
+} from '../../shared/inventario.ts';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
@@ -81,9 +89,25 @@ export async function productosConStock(tx: Tx | Db, empresaId: number, ids: num
   return new Map(filas.map((p) => [p.id, p]));
 }
 
+/** Último costo unitario conocido de un producto: el de su entrada valorizada más reciente. */
+async function ultimoCosto(tx: Tx, productoId: number): Promise<CostoReferencia | null> {
+  const [m] = await tx
+    .select({ cantidad: movimientosInventario.cantidad, costo: movimientosInventario.costo })
+    .from(movimientosInventario)
+    .where(and(eq(movimientosInventario.productoId, productoId), gt(movimientosInventario.cantidad, 0), gt(movimientosInventario.costo, 0)))
+    .orderBy(desc(movimientosInventario.id))
+    .limit(1);
+  return m ? { valor: Number(m.costo), milesimas: aMil(m.cantidad) } : null;
+}
+
 /**
  * Aplica movimientos en orden: valida el stock de cada bodega, actualiza existencias y costo
  * promedio, y guarda cada movimiento. Devuelve el costo (con signo) de cada uno.
+ *
+ * Las ventas pueden dejar el stock negativo (se vende lo que aún no llega). Esa salida se costea
+ * al promedio, o al último costo conocido; cuando entra mercadería que cubre ese negativo, la
+ * diferencia con el costo real queda como un movimiento "ajuste_costo_venta" sin cantidad, que
+ * la centralización suma al costo de ventas. Los demás movimientos de salida exigen stock.
  * Debe llamarse con el inventario bloqueado (bloquearInventario).
  */
 export async function aplicarMovimientos(
@@ -117,13 +141,18 @@ export async function aplicarMovimientos(
     const enBodegaMil = existencia ? aMil(existencia.cantidad) : 0;
 
     let costo: number;
+    let diferencia = 0;
     if (item.milesimas > 0) {
       if (item.costoTotal !== undefined) costo = item.costoTotal;
       else if (item.costoUnitario != null) costo = valorDeCantidad(item.milesimas, item.costoUnitario);
-      else costo = totalMil > 0 ? costoDeSalida(item.milesimas, totalMil, valorTotal) : 0;
+      else if (totalMil > 0) costo = costoDeSalida(item.milesimas, totalMil, valorTotal);
+      // Sin costo y con stock negativo, entra al mismo promedio con que salió lo vendido.
+      else costo = totalMil < 0 && valorTotal < 0 ? proporcion(valorTotal, item.milesimas, totalMil) : 0;
+      diferencia = diferenciaAlCubrir(item.milesimas, costo, totalMil, valorTotal);
     } else {
       const saleMil = -item.milesimas;
-      if (saleMil > enBodegaMil) {
+      // Solo una venta puede dejar la bodega en negativo (se vende lo que aún no llega).
+      if (item.tipo !== 'venta' && saleMil > enBodegaMil) {
         const [bodega] = await tx.select({ nombre: bodegas.nombre }).from(bodegas).where(eq(bodegas.id, item.bodegaId));
         throw new ErrorNegocio(
           `No hay stock suficiente de ${producto.codigo} ${producto.nombre} en ${bodega?.nombre ?? 'la bodega'}: hay ${formatearCantidad(enBodegaMil / 1000)} y se necesitan ${formatearCantidad(saleMil / 1000)}.`,
@@ -131,11 +160,15 @@ export async function aplicarMovimientos(
           'lineas',
         );
       }
-      if (item.costoTotal !== undefined) {
+      const conValor = totalMil > 0 && valorTotal > 0;
+      if (item.costoTotal !== undefined && conValor && saleMil <= totalMil) {
         // Si sale todo, sale el valor completo; si no, el pedido sin pasar de lo que hay.
-        costo = -(saleMil >= totalMil ? valorTotal : Math.min(Math.max(item.costoTotal, 0), valorTotal));
+        costo = -(saleMil === totalMil ? valorTotal : Math.min(Math.max(item.costoTotal, 0), valorTotal));
+      } else if (item.costoTotal !== undefined && !conValor) {
+        costo = -Math.max(item.costoTotal, 0);
       } else {
-        costo = -costoDeSalida(saleMil, totalMil, valorTotal);
+        const referencia = saleMil > totalMil ? await ultimoCosto(tx, item.productoId) : null;
+        costo = -costoDeSalidaPromedio(saleMil, totalMil, valorTotal, referencia);
       }
     }
 
@@ -147,7 +180,7 @@ export async function aplicarMovimientos(
 
     const nuevoTotalMil = totalMil + item.milesimas;
     // Si el producto queda sin stock, su valor vuelve a cero aunque el redondeo haya dejado pesos.
-    const nuevoValor = nuevoTotalMil === 0 ? 0 : valorTotal + costo;
+    const nuevoValor = nuevoTotalMil === 0 ? 0 : valorTotal + costo - diferencia;
     await tx
       .insert(costosProducto)
       .values({ productoId: item.productoId, empresaId, cantidad: nuevoTotalMil / 1000, valor: nuevoValor })
@@ -166,6 +199,20 @@ export async function aplicarMovimientos(
       nota: item.nota ?? null,
       creadoPor: usuarioId,
     });
+    if (diferencia !== 0) {
+      await tx.insert(movimientosInventario).values({
+        empresaId,
+        fecha,
+        tipo: 'ajuste_costo_venta',
+        bodegaId: item.bodegaId,
+        productoId: item.productoId,
+        cantidad: 0,
+        costo: -diferencia,
+        documentoCompraId: item.documentoCompraId ?? null,
+        nota: 'Diferencia entre el costo de lo vendido sin stock y el de la mercadería que llegó',
+        creadoPor: usuarioId,
+      });
+    }
     costos.push(costo);
   }
   return costos;

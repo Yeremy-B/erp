@@ -117,13 +117,14 @@ TEST_DATABASE_URL=postgres://usuario:clave@localhost:5432/erp_test npm test
 - **Notas de crédito:** corrigen una factura o boleta del mismo cliente y no pueden superar lo que queda por corregir. Las facturas y boletas no se anulan ni se editan.
 - **Vencimiento:** la factura vence según el plazo de pago del cliente.
 - **Permisos:** todos ven las ventas; emiten administración y ventas; contabilidad puede emitir notas de crédito.
-- **Stock:** las facturas y boletas descuentan de la bodega elegida los productos (no los servicios ni las líneas libres). Si no hay stock suficiente, el documento no se emite. La nota de crédito devuelve la mercadería a la misma bodega, salvo que sea solo una rebaja de precio.
+- **Stock:** las facturas y boletas descuentan de la bodega elegida los productos (no los servicios ni las líneas libres). Se puede vender sin stock: la bodega queda en negativo (en rojo en Inventario) hasta que entre la mercadería. La nota de crédito devuelve la mercadería a la misma bodega, salvo que sea solo una rebaja de precio.
 - **Descargas:** PDF de cada documento y listado a Excel con filtros, con las notas de crédito en negativo para que la suma dé la venta real.
 
 ## Inventario
 
 - **Bodegas:** la empresa parte con una bodega principal; administración puede crear más. Una bodega con stock no se desactiva.
 - **Stock por bodega** y **costo promedio ponderado** por producto: cada entrada recalcula el promedio; las salidas, ventas y traspasos salen a ese costo.
+- **Ventas sin stock:** solo las ventas pueden dejar una bodega en negativo; los ajustes, traspasos y devoluciones a proveedor exigen stock. Lo vendido sin stock sale al costo promedio (o al último costo conocido del producto). Cuando entra la mercadería que lo cubre, la diferencia con su costo real queda en el kardex como "Ajuste de costo por venta sin stock" y la centralización la suma al costo de ventas, así el promedio de lo que queda es el de la compra.
 - **Inventario inicial desde Excel** (Bodega, Código, Cantidad, Costo unitario): se revisa antes de guardar y se carga una vez por producto y bodega. Las cantidades aceptan decimales a la chilena ("1,5"); "1.234" se lee como mil doscientos treinta y cuatro.
 - **Movimientos a mano:** entrada (con costo, o al promedio si se deja vacío), salida con motivo obligatorio (merma, consumo) y traspaso entre bodegas. No se puede sacar más de lo que hay.
 - **Kardex** de cada producto con el saldo después de cada movimiento, y **existencias a Excel** con su valor.
