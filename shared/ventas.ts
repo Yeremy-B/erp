@@ -154,3 +154,25 @@ export const documentoVentaSchema = z
     }
   });
 export type DocumentoVentaNuevo = z.infer<typeof documentoVentaSchema>;
+
+export const MEDIOS_PAGO = ['transferencia', 'cheque', 'efectivo', 'tarjeta', 'otro'] as const;
+export type MedioPago = (typeof MEDIOS_PAGO)[number];
+
+export const NOMBRE_MEDIO_PAGO: Record<MedioPago, string> = {
+  transferencia: 'Transferencia',
+  cheque: 'Cheque',
+  efectivo: 'Efectivo',
+  tarjeta: 'Tarjeta',
+  otro: 'Otro',
+};
+
+/** Cobro a un cliente sobre una factura de venta. */
+export const cobroVentaSchema = z.object({
+  fecha: fechaSchema,
+  monto: z.number({ error: 'Escribe el monto' }).int('El monto va en pesos enteros').positive('El monto debe ser mayor que cero').max(1e14),
+  medio: z.enum(MEDIOS_PAGO, { error: 'Elige el medio de pago' }),
+  /** N° de transferencia o de cheque. */
+  referencia: textoOpcional(60),
+  nota: textoOpcional(200),
+});
+export type CobroVentaNuevo = z.infer<typeof cobroVentaSchema>;

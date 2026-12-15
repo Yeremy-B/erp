@@ -1,3 +1,4 @@
+import type { MovimientoDePago } from '../../components/Pagos.tsx';
 import type { EstadoDocumentoVenta, TipoDocumentoVenta } from '../../../../shared/ventas.ts';
 import type { Rol } from '../../../../shared/roles.ts';
 
@@ -56,6 +57,10 @@ export interface DocumentoCompleto extends DocumentoResumen {
   derivados: Vinculado[];
   saldo: number;
   bodega: { id: number; codigo: string; nombre: string } | null;
+  cobros: MovimientoDePago[];
+  totalCobrado: number;
+  /** Lo que falta cobrar de una factura; negativo si el cliente tiene saldo a favor. */
+  porCobrar: number;
 }
 
 /** Quién puede emitir cada documento. Contabilidad solo emite notas de crédito. */

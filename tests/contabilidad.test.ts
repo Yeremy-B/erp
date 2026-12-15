@@ -239,7 +239,7 @@ describe.skipIf(!URL_PRUEBAS)('Contabilidad en la API', () => {
     expect(filas.at(-1)?.slice(-2)).toEqual([10_800_000, 10_800_000]);
   });
 
-  it('centraliza ventas, compras, pagos y costo de ventas de un mes', async () => {
+  it('centraliza ventas, cobros, compras, pagos y costo de ventas de un mes', async () => {
     const config = (await contador.get('/api/contabilidad/configuracion')).body;
     expect(config).toMatchObject({ guardada: false, cuentas: { clientes: cuenta['1.1.03'], caja: cuenta['1.1.01'] } });
     const malConfig = await contador.put('/api/contabilidad/configuracion').send({ ...config.cuentas, ventas: cuenta['5'] });
@@ -263,6 +263,30 @@ describe.skipIf(!URL_PRUEBAS)('Contabilidad en la API', () => {
       lineas: [{ productoId, codigo: 'P-1', descripcion: 'Producto', cantidad: 2, unidad: 'UN', precioUnitario: 10000 }],
     });
     expect(venta.status).toBe(201);
+    const boleta = await vendedor.post('/api/ventas').send({
+      tipo: 'boleta',
+      fecha: '2026-12-04',
+      terceroId: clienteId,
+      lineas: [{ productoId: servicioId, codigo: 'S-1', descripcion: 'Flete', cantidad: 1, unidad: 'UN', precioUnitario: 5000 }],
+    });
+    expect(boleta.status).toBe(201);
+
+    // Cobros: la boleta no lleva; la factura no acepta más que su saldo; vendedor cobra pero no borra.
+    expect((await vendedor.post(`/api/ventas/${boleta.body.id}/cobros`).send({ fecha: '2026-12-04', monto: 100, medio: 'efectivo' })).status).toBe(400);
+    expect((await vendedor.post(`/api/ventas/${venta.body.id}/cobros`).send({ fecha: '2026-12-08', monto: 23801, medio: 'efectivo' })).status).toBe(409);
+    const cobro1 = await vendedor.post(`/api/ventas/${venta.body.id}/cobros`).send({ fecha: '2026-12-08', monto: 10000, medio: 'transferencia', referencia: 'TR-1' });
+    expect(cobro1.status).toBe(201);
+    expect(cobro1.body).toMatchObject({ totalCobrado: 10000, porCobrar: 13800 });
+    const cobro2 = await vendedor.post(`/api/ventas/${venta.body.id}/cobros`).send({ fecha: '2026-12-09', monto: 4000, medio: 'efectivo' });
+    expect(cobro2.body.porCobrar).toBe(9800);
+    const cobroMalo = cobro2.body.cobros.find((c: { monto: number }) => c.monto === 4000).id;
+    expect((await vendedor.delete(`/api/ventas/${venta.body.id}/cobros/${cobroMalo}`)).status).toBe(403);
+    const sinMalo = await contador.delete(`/api/ventas/${venta.body.id}/cobros/${cobroMalo}`);
+    expect(sinMalo.body.porCobrar).toBe(13800);
+    await vendedor.post(`/api/ventas/${venta.body.id}/cobros`).send({ fecha: '2026-12-09', monto: 3800, medio: 'efectivo' });
+    const lista = (await vendedor.get('/api/ventas?tipo=factura')).body as { id: number; saldo: number }[];
+    expect(lista.find((d) => d.id === venta.body.id)!.saldo).toBe(10000);
+
     const compra = await contador.post('/api/compras').send({
       tipo: 'factura',
       folio: 88,
@@ -280,7 +304,8 @@ describe.skipIf(!URL_PRUEBAS)('Contabilidad en la API', () => {
     const res = await contador.post('/api/contabilidad/centralizar').send({ periodo: '2026-12' });
     expect(res.status).toBe(200);
     expect(res.body.resultados.map((r: { tipo: string; accion: string; total: number }) => [r.tipo, r.accion, r.total])).toEqual([
-      ['ventas', 'creado', 23800],
+      ['ventas', 'creado', 29750],
+      ['cobros', 'creado', 19750],
       ['compras', 'creado', 47600],
       ['pagos', 'creado', 21000],
       ['costo_ventas', 'creado', 12000],
@@ -293,10 +318,20 @@ describe.skipIf(!URL_PRUEBAS)('Contabilidad en la API', () => {
       return (a.lineas as { codigo: string; debe: number; haber: number }[]).map((l) => [l.codigo, l.debe, l.haber]);
     };
     expect(await lineasDe('ventas')).toEqual([
-      ['1.1.03', 23800, 0],
-      ['5.1.01', 0, 20000],
-      ['2.1.02', 0, 3800],
+      ['1.1.03', 29750, 0],
+      ['5.1.01', 0, 25000],
+      ['2.1.02', 0, 4750],
     ]);
+    expect(await lineasDe('cobros')).toEqual(
+      expect.arrayContaining([
+        ['1.1.02', 10000, 0],
+        ['1.1.03', 0, 10000],
+        ['1.1.01', 3800, 0],
+        ['1.1.03', 0, 3800],
+        ['1.1.01', 5950, 0],
+        ['1.1.03', 0, 5950],
+      ]),
+    );
     expect(await lineasDe('compras')).toEqual([
       ['1.1.05', 35000, 0],
       ['4.1.07', 5000, 0],
@@ -318,7 +353,7 @@ describe.skipIf(!URL_PRUEBAS)('Contabilidad en la API', () => {
 
     // Sin cambios en los documentos, centralizar de nuevo no toca nada.
     const otraVez = await contador.post('/api/contabilidad/centralizar').send({ periodo: '2026-12' });
-    expect(otraVez.body.resultados.map((r: { accion: string }) => r.accion)).toEqual(['sin_cambios', 'sin_cambios', 'sin_cambios', 'sin_cambios']);
+    expect(otraVez.body.resultados.map((r: { accion: string }) => r.accion)).toEqual(['sin_cambios', 'sin_cambios', 'sin_cambios', 'sin_cambios', 'sin_cambios']);
 
     // Una compra nueva deja el mes desactualizado; al centralizar se reemplaza con el mismo número.
     await contador.post('/api/compras').send({
@@ -332,7 +367,7 @@ describe.skipIf(!URL_PRUEBAS)('Contabilidad en la API', () => {
     const diciembre = estado.meses.find((m: { periodo: string }) => m.periodo === '2026-12');
     expect(diciembre.tipos.compras).toMatchObject({ total: 47600, totalActual: 59500, desactualizado: true });
     expect(diciembre.tipos.ventas.desactualizado).toBe(false);
-    const numeroCompras = res.body.resultados[1].numero;
+    const numeroCompras = res.body.resultados.find((r: { tipo: string }) => r.tipo === 'compras').numero;
     const actualizado = await contador.post('/api/contabilidad/centralizar').send({ periodo: '2026-12', tipos: ['compras'] });
     expect(actualizado.body.resultados).toEqual([expect.objectContaining({ tipo: 'compras', accion: 'actualizado', numero: numeroCompras, total: 59500 })]);
 

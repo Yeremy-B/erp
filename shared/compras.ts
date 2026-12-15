@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { calcularTotales, fechaSchema, LINEAS_MAXIMAS, lineaCalculable, lineaVentaSchema, type LineaParaCalcular } from './ventas.ts';
+import { calcularTotales, fechaSchema, LINEAS_MAXIMAS, lineaCalculable, lineaVentaSchema, MEDIOS_PAGO, type LineaParaCalcular } from './ventas.ts';
 
 /**
  * Compras: facturas y notas de crédito que llegan de los proveedores, y los pagos que se les
@@ -16,16 +16,8 @@ export const NOMBRE_DOCUMENTO_COMPRA: Record<TipoDocumentoCompra, string> = {
 export const ESTADOS_DOCUMENTO_COMPRA = ['registrado', 'anulado'] as const;
 export type EstadoDocumentoCompra = (typeof ESTADOS_DOCUMENTO_COMPRA)[number];
 
-export const MEDIOS_PAGO = ['transferencia', 'cheque', 'efectivo', 'tarjeta', 'otro'] as const;
-export type MedioPago = (typeof MEDIOS_PAGO)[number];
-
-export const NOMBRE_MEDIO_PAGO: Record<MedioPago, string> = {
-  transferencia: 'Transferencia',
-  cheque: 'Cheque',
-  efectivo: 'Efectivo',
-  tarjeta: 'Tarjeta',
-  otro: 'Otro',
-};
+/** Medios de pago: los mismos para pagos a proveedores y cobros a clientes. */
+export { MEDIOS_PAGO, NOMBRE_MEDIO_PAGO, type MedioPago } from './ventas.ts';
 
 /**
  * Diferencia de IVA que se acepta frente al cálculo del sistema. Algunos proveedores calculan

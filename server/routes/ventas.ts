@@ -4,7 +4,14 @@ import { obtenerDb } from '../db/index.ts';
 import { documentosVenta } from '../db/schema.ts';
 import { registrarAuditoria } from '../services/auditoria.ts';
 import { crearXlsx, enviarXlsx, hoyEnChile } from '../services/excel.ts';
-import { ErrorNegocio, emitirDocumentoVenta, obtenerDocumentoVenta } from '../services/ventas.ts';
+import {
+  ErrorNegocio,
+  eliminarCobroVenta,
+  emitirDocumentoVenta,
+  obtenerDocumentoVenta,
+  registrarCobroVenta,
+  saldoVenta,
+} from '../services/ventas.ts';
 import { pdfDocumentoVenta } from '../services/pdfVenta.ts';
 import { idDeRuta, validar } from '../validar.ts';
 import { formatearRut } from '../../shared/rut.ts';
@@ -12,13 +19,15 @@ import { esFechaIso, formatearDia } from '../../shared/formato.ts';
 import {
   NOMBRE_DOCUMENTO_VENTA,
   TIPOS_DOCUMENTO_VENTA,
+  cobroVentaSchema,
   documentoVentaSchema,
   type TipoDocumentoVenta,
 } from '../../shared/ventas.ts';
 
 /**
  * Ventas de la empresa activa. Todos los roles las ven. Emiten administración y ventas;
- * contabilidad además puede emitir notas de crédito.
+ * contabilidad además puede emitir notas de crédito. Los cobros los registran todos los roles;
+ * borrar un cobro mal ingresado es de administración y contabilidad.
  */
 export const rutasVentas = Router();
 
@@ -37,6 +46,8 @@ const columnasLista = {
   iva: documentosVenta.iva,
   total: documentosVenta.total,
   referenciaId: documentosVenta.referenciaId,
+  /** Por cobrar, solo en facturas emitidas. */
+  saldo: saldoVenta,
 };
 
 function texto(valor: unknown): string | undefined {
@@ -199,4 +210,34 @@ rutasVentas.post('/:id/anular', async (req, res) => {
     detalle: { tipo: doc.tipo, folio: doc.folio },
   });
   res.json(await obtenerDocumentoVenta(db, req.empresaId!, id));
+});
+
+rutasVentas.post('/:id/cobros', async (req, res) => {
+  const id = idDeRuta(req.params.id);
+  if (!id) return res.status(400).json({ error: 'Documento no válido' });
+  const datos = validar(cobroVentaSchema, req.body, res);
+  if (!datos) return;
+  try {
+    await obtenerDb().transaction((tx) => registrarCobroVenta(tx, req.empresaId!, req.usuarioId!, id, datos));
+    res.status(201).json(await obtenerDocumentoVenta(obtenerDb(), req.empresaId!, id));
+  } catch (e) {
+    if (e instanceof ErrorNegocio) return res.status(e.estado).json({ error: e.message, campo: e.campo });
+    throw e;
+  }
+});
+
+rutasVentas.delete('/:id/cobros/:cobroId', async (req, res) => {
+  if (req.rol !== 'administrador' && req.rol !== 'contabilidad') {
+    return res.status(403).json({ error: 'Tu rol no puede eliminar cobros' });
+  }
+  const id = idDeRuta(req.params.id);
+  const cobroId = idDeRuta(req.params.cobroId);
+  if (!id || !cobroId) return res.status(400).json({ error: 'Cobro no válido' });
+  try {
+    await obtenerDb().transaction((tx) => eliminarCobroVenta(tx, req.empresaId!, req.usuarioId!, id, cobroId));
+    res.json(await obtenerDocumentoVenta(obtenerDb(), req.empresaId!, id));
+  } catch (e) {
+    if (e instanceof ErrorNegocio) return res.status(e.estado).json({ error: e.message, campo: e.campo });
+    throw e;
+  }
 });

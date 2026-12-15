@@ -470,6 +470,28 @@ export const pagosCompra = pgTable(
   (t) => [index('pagos_compra_documento_idx').on(t.documentoId), index('pagos_compra_fecha_idx').on(t.empresaId, t.fecha)],
 );
 
+/** Cobros a clientes, cada uno aplicado a una factura de venta. Las boletas se consideran cobradas al emitirse. */
+export const cobrosVenta = pgTable(
+  'cobros_venta',
+  {
+    id: serial('id').primaryKey(),
+    empresaId: integer('empresa_id')
+      .notNull()
+      .references(() => empresas.id, { onDelete: 'cascade' }),
+    documentoId: integer('documento_id')
+      .notNull()
+      .references(() => documentosVenta.id, { onDelete: 'restrict' }),
+    fecha: date('fecha', { mode: 'string' }).notNull(),
+    monto: bigint('monto', { mode: 'number' }).notNull(),
+    medio: medioPagoEnum('medio').notNull(),
+    referencia: varchar('referencia', { length: 60 }),
+    nota: varchar('nota', { length: 200 }),
+    creadoPor: integer('creado_por').references(() => usuarios.id, { onDelete: 'set null' }),
+    creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('cobros_venta_documento_idx').on(t.documentoId), index('cobros_venta_fecha_idx').on(t.empresaId, t.fecha)],
+);
+
 // ─── Contabilidad ────────────────────────────────────────────────────────────
 
 export const origenAsientoEnum = pgEnum('origen_asiento', ORIGENES_ASIENTO);

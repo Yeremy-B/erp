@@ -371,6 +371,35 @@ async function movimientosDelMes(db: Conexion, empresaId: number, tipo: TipoCent
     }
   }
 
+  if (tipo === 'cobros') {
+    // Facturas: lo que se registró como cobro. Boletas: se cobran al emitirse, en caja; sus
+    // notas de crédito devuelven el dinero.
+    const cobros = await db.execute<{ efectivo: boolean; monto: string }>(sql`
+      select medio = 'efectivo' as efectivo, sum(monto) as monto
+      from cobros_venta
+      where empresa_id = ${empresaId} and fecha between ${desde} and ${hasta}
+      group by 1`);
+    for (const f of cobros) {
+      const detalle = f.efectivo ? 'Cobros de facturas en efectivo' : 'Cobros de facturas por banco';
+      lista.push(
+        { cuenta: f.efectivo ? 'caja' : 'banco', monto: num(f.monto), detalle },
+        { cuenta: 'clientes', monto: -num(f.monto), detalle },
+      );
+    }
+    const boletas = await db.execute<{ es_nc: boolean; total: string }>(sql`
+      select d.tipo = 'nota_credito' as es_nc, sum(d.total) as total
+      from documentos_venta d
+      left join documentos_venta r on r.id = d.referencia_id
+      where d.empresa_id = ${empresaId} and d.estado = 'emitido' and d.fecha between ${desde} and ${hasta}
+        and (d.tipo = 'boleta' or (d.tipo = 'nota_credito' and r.tipo = 'boleta'))
+      group by 1`);
+    for (const f of boletas) {
+      const s = f.es_nc ? -1 : 1;
+      const detalle = f.es_nc ? 'Devoluciones de boletas' : 'Boletas cobradas';
+      lista.push({ cuenta: 'caja', monto: s * num(f.total), detalle }, { cuenta: 'clientes', monto: -s * num(f.total), detalle });
+    }
+  }
+
   if (tipo === 'compras') {
     // La mercadería se contabiliza al valor con que entró (o salió) de bodega, para que la
     // cuenta Mercaderías calce con el inventario; el resto del neto es gasto.

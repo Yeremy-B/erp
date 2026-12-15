@@ -19,6 +19,7 @@ import { rutasVentas } from './routes/ventas.ts';
 import { rutasInventario } from './routes/inventario.ts';
 import { rutasCompras } from './routes/compras.ts';
 import { rutasContabilidad } from './routes/contabilidad.ts';
+import { rutasReportes } from './routes/reportes.ts';
 
 const carpetaCliente = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist/client');
 
@@ -68,6 +69,7 @@ export function crearApp(opciones: OpcionesApp = {}) {
   app.use('/api/inventario', requireAuth, requireEmpresa, rutasInventario);
   app.use('/api/compras', requireAuth, requireEmpresa, rutasCompras);
   app.use('/api/contabilidad', requireAuth, requireEmpresa, requireRol('administrador', 'contabilidad'), rutasContabilidad);
+  app.use('/api/reportes', requireAuth, requireEmpresa, rutasReportes);
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Ruta no encontrada' }));
 

@@ -209,10 +209,11 @@ export const anularAsientoSchema = z.object({
 // ─── Centralización ──────────────────────────────────────────────────────────
 
 /** Lo que se centraliza cada mes, con un asiento por cada uno. */
-export const TIPOS_CENTRALIZACION = ['ventas', 'compras', 'pagos', 'costo_ventas'] as const;
+export const TIPOS_CENTRALIZACION = ['ventas', 'cobros', 'compras', 'pagos', 'costo_ventas'] as const;
 export type TipoCentralizacion = (typeof TIPOS_CENTRALIZACION)[number];
 export const NOMBRE_CENTRALIZACION: Record<TipoCentralizacion, string> = {
   ventas: 'Ventas',
+  cobros: 'Cobros a clientes',
   compras: 'Compras',
   pagos: 'Pagos a proveedores',
   costo_ventas: 'Costo de ventas',
@@ -266,13 +267,14 @@ export const DATOS_CUENTA_INTEGRACION: Record<CuentaIntegracion, { nombre: strin
   gastos: { nombre: 'Gastos de compras', ayuda: 'Compras de servicios y líneas que no mueven stock', codigoBase: '4.1.07' },
   ivaCredito: { nombre: 'IVA crédito fiscal', ayuda: 'IVA de las compras', codigoBase: '1.1.06' },
   costoVentas: { nombre: 'Costo de ventas', ayuda: 'Costo promedio de lo vendido', codigoBase: '4.1.01' },
-  banco: { nombre: 'Banco', ayuda: 'Pagos por transferencia, cheque o tarjeta', codigoBase: '1.1.02' },
-  caja: { nombre: 'Caja', ayuda: 'Pagos en efectivo', codigoBase: '1.1.01' },
+  banco: { nombre: 'Banco', ayuda: 'Pagos y cobros por transferencia, cheque o tarjeta', codigoBase: '1.1.02' },
+  caja: { nombre: 'Caja', ayuda: 'Pagos y cobros en efectivo, y las boletas', codigoBase: '1.1.01' },
 };
 
 /** Qué cuentas necesita cada centralización. */
 export const CUENTAS_POR_CENTRALIZACION: Record<TipoCentralizacion, CuentaIntegracion[]> = {
   ventas: ['clientes', 'ventas', 'ivaDebito'],
+  cobros: ['clientes', 'banco', 'caja'],
   compras: ['proveedores', 'mercaderias', 'gastos', 'ivaCredito'],
   pagos: ['proveedores', 'banco', 'caja'],
   costo_ventas: ['costoVentas', 'mercaderias'],

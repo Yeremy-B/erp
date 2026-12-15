@@ -1,6 +1,6 @@
 import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { Db } from '../db/index.ts';
-import { bodegas, documentosVenta, documentoVentaLineas, empresas, productos, terceros } from '../db/schema.ts';
+import { bodegas, cobrosVenta, documentosVenta, documentoVentaLineas, empresas, productos, terceros, usuarios } from '../db/schema.ts';
 import { registrarAuditoria } from './auditoria.ts';
 import {
   aplicarMovimientos,
@@ -18,6 +18,7 @@ import {
   NOMBRE_DOCUMENTO_VENTA,
   calcularTotales,
   netoDeLinea,
+  type CobroVentaNuevo,
   type DocumentoVentaNuevo,
 } from '../../shared/ventas.ts';
 
@@ -25,6 +26,23 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
 import { ErrorNegocio } from './errores.ts';
 export { ErrorNegocio };
+
+/** Notas de crédito emitidas sobre un documento de venta (la columna se escribe a mano: ver compras.ts). */
+const sumaNotasCreditoVenta = sql<number>`(select coalesce(sum(nc.total), 0) from documentos_venta nc where nc.referencia_id = "documentos_venta"."id" and nc.estado = 'emitido' and nc.tipo = 'nota_credito')`.mapWith(Number);
+
+/** Total cobrado de una factura de venta. */
+const sumaCobros = sql<number>`(select coalesce(sum(c.monto), 0) from cobros_venta c where c.documento_id = "documentos_venta"."id")`.mapWith(Number);
+
+/**
+ * Saldo por cobrar: en una factura emitida, total menos notas de crédito y cobros. Negativo si
+ * el cliente tiene saldo a favor. Las boletas se cobran al emitirse, así que no tienen saldo.
+ */
+export const saldoVenta = sql<number>`case when ${documentosVenta.tipo} = 'factura' and ${documentosVenta.estado} = 'emitido' then ${documentosVenta.total} - ${sumaNotasCreditoVenta} - ${sumaCobros} else 0 end`.mapWith(Number);
+
+/** Serializa emisiones y cobros de ventas por empresa. */
+export async function bloquearVentas(tx: Tx, empresaId: number) {
+  await tx.execute(sql`select pg_advisory_xact_lock(3001, ${empresaId})`);
+}
 
 /** Días que dura una cotización. */
 export const VALIDEZ_COTIZACION_DIAS = 30;
@@ -55,7 +73,7 @@ export async function emitirDocumentoVenta(
   datos: DocumentoVentaNuevo,
 ): Promise<number> {
   // Un folio por vez en cada empresa, para que no se repitan ni queden saltos.
-  await tx.execute(sql`select pg_advisory_xact_lock(3001, ${empresaId})`);
+  await bloquearVentas(tx, empresaId);
 
   let terceroId = datos.terceroId ?? null;
 
@@ -294,6 +312,22 @@ export async function obtenerDocumentoVenta(db: Db, empresaId: number, id: numbe
     .where(eq(documentosVenta.referenciaId, id))
     .orderBy(documentosVenta.id);
   const corregido = derivados.filter((d) => d.tipo === 'nota_credito' && d.estado === 'emitido').reduce((s, d) => s + d.total, 0);
+  const cobros = await db
+    .select({
+      id: cobrosVenta.id,
+      fecha: cobrosVenta.fecha,
+      monto: cobrosVenta.monto,
+      medio: cobrosVenta.medio,
+      referencia: cobrosVenta.referencia,
+      nota: cobrosVenta.nota,
+      registradoPor: usuarios.nombre,
+    })
+    .from(cobrosVenta)
+    .leftJoin(usuarios, eq(usuarios.id, cobrosVenta.creadoPor))
+    .where(eq(cobrosVenta.documentoId, id))
+    .orderBy(cobrosVenta.fecha, cobrosVenta.id);
+  const totalCobrado = cobros.reduce((s, c) => s + c.monto, 0);
+  const cobrable = doc.tipo === 'factura' && doc.estado === 'emitido';
   return {
     ...doc,
     nombreTipo: NOMBRE_DOCUMENTO_VENTA[doc.tipo],
@@ -304,6 +338,69 @@ export async function obtenerDocumentoVenta(db: Db, empresaId: number, id: numbe
     derivados,
     /** Total menos las notas de crédito emitidas. */
     saldo: doc.total - corregido,
+    cobros,
+    totalCobrado,
+    /** Lo que falta cobrar de una factura; cero en los demás documentos. */
+    porCobrar: cobrable ? doc.total - corregido - totalCobrado : 0,
   };
 }
 export type DocumentoVentaCompleto = NonNullable<Awaited<ReturnType<typeof obtenerDocumentoVenta>>>;
+
+/** Saldo por cobrar de una factura, leído dentro de la transacción. */
+async function saldoDe(tx: Tx, id: number): Promise<number> {
+  const [fila] = await tx.select({ saldo: saldoVenta }).from(documentosVenta).where(eq(documentosVenta.id, id));
+  return fila?.saldo ?? 0;
+}
+
+/** Registra un cobro a una factura de venta, sin pasar de su saldo. */
+export async function registrarCobroVenta(tx: Tx, empresaId: number, usuarioId: number, documentoId: number, datos: CobroVentaNuevo) {
+  await bloquearVentas(tx, empresaId);
+  const [doc] = await tx
+    .select()
+    .from(documentosVenta)
+    .where(and(eq(documentosVenta.id, documentoId), eq(documentosVenta.empresaId, empresaId)));
+  if (!doc) throw new ErrorNegocio('Documento no encontrado', 404);
+  if (doc.tipo === 'boleta') throw new ErrorNegocio('Las boletas se consideran cobradas al emitirse', 400);
+  if (doc.tipo !== 'factura') throw new ErrorNegocio('Los cobros se registran en la factura', 400);
+  if (doc.estado !== 'emitido') throw new ErrorNegocio('La factura está anulada', 409);
+  const saldo = await saldoDe(tx, documentoId);
+  if (saldo <= 0) throw new ErrorNegocio('La factura ya no tiene saldo por cobrar', 409, 'monto');
+  if (datos.monto > saldo) throw new ErrorNegocio(`El cobro no puede superar el saldo de ${formatearPesos(saldo)}`, 409, 'monto');
+  const [cobro] = await tx
+    .insert(cobrosVenta)
+    .values({ empresaId, documentoId, ...datos, creadoPor: usuarioId })
+    .returning({ id: cobrosVenta.id });
+  await registrarAuditoria(
+    {
+      empresaId,
+      usuarioId,
+      accion: 'cobrar',
+      entidad: 'documento_venta',
+      entidadId: documentoId,
+      detalle: { cobroId: cobro!.id, monto: datos.monto, medio: datos.medio, fecha: datos.fecha },
+    },
+    tx,
+  );
+}
+
+/** Elimina un cobro registrado por error. Queda en la auditoría con sus datos. */
+export async function eliminarCobroVenta(tx: Tx, empresaId: number, usuarioId: number, documentoId: number, cobroId: number) {
+  await bloquearVentas(tx, empresaId);
+  const [cobro] = await tx
+    .select()
+    .from(cobrosVenta)
+    .where(and(eq(cobrosVenta.id, cobroId), eq(cobrosVenta.documentoId, documentoId), eq(cobrosVenta.empresaId, empresaId)));
+  if (!cobro) throw new ErrorNegocio('Cobro no encontrado', 404);
+  await tx.delete(cobrosVenta).where(eq(cobrosVenta.id, cobroId));
+  await registrarAuditoria(
+    {
+      empresaId,
+      usuarioId,
+      accion: 'eliminar_cobro',
+      entidad: 'documento_venta',
+      entidadId: documentoId,
+      detalle: { cobroId, monto: cobro.monto, medio: cobro.medio, fecha: cobro.fecha, referencia: cobro.referencia },
+    },
+    tx,
+  );
+}

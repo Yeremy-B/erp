@@ -6,6 +6,7 @@ import { Aviso, Cargando, Insignia, Titulo } from '../../components/ui.tsx';
 import { ACEPTAN_NOTA_CREDITO, NOMBRE_DOCUMENTO_VENTA } from '../../../../shared/ventas.ts';
 import { formatearCantidad, formatearDia, formatearPesos } from '../../../../shared/formato.ts';
 import { formatearRut } from '../../../../shared/rut.ts';
+import { Pagos } from '../../components/Pagos.tsx';
 import { puedeEmitir, type DocumentoCompleto } from './tipos.ts';
 
 export function DetalleDocumento() {
@@ -200,6 +201,22 @@ export function DetalleDocumento() {
           </dl>
         </div>
       </div>
+
+      {doc.tipo === 'factura' && emitido && (
+        <Pagos
+          titulo={`Cobros · por cobrar ${formatearPesos(Math.max(doc.porCobrar, 0))}`}
+          palabra="cobro"
+          lista={doc.cobros}
+          saldo={doc.porCobrar}
+          puedeRegistrar={Boolean(rol)}
+          puedeEliminar={rol === 'administrador' || rol === 'contabilidad'}
+          registrar={async (datos) => setDoc(await api.post<DocumentoCompleto>(`/ventas/${doc.id}/cobros`, datos))}
+          eliminar={async (cobroId) => setDoc(await api.delete<DocumentoCompleto>(`/ventas/${doc.id}/cobros/${cobroId}`))}
+        />
+      )}
+      {doc.tipo === 'boleta' && (
+        <p className="text-sm text-slate-500">Las boletas se consideran cobradas al emitirse.</p>
+      )}
 
       {doc.observaciones && (
         <div className="tarjeta text-sm">

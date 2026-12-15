@@ -3,9 +3,9 @@ import { Link, useParams } from 'react-router-dom';
 import { api, ErrorApi, mensajeDeError } from '../../api.ts';
 import { useSesion } from '../../sesion.tsx';
 import { Aviso, Cargando, Insignia, Titulo } from '../../components/ui.tsx';
-import { MEDIOS_PAGO, NOMBRE_MEDIO_PAGO, type MedioPago } from '../../../../shared/compras.ts';
+import { Pagos } from '../../components/Pagos.tsx';
 import { ACEPTAR_ARCHIVOS, TAMANO_MAXIMO, TAMANO_MAXIMO_MB, formatearTamano } from '../../../../shared/documentos.ts';
-import { formatearCantidad, formatearDia, formatearPesos, hoyIso } from '../../../../shared/formato.ts';
+import { formatearCantidad, formatearDia, formatearPesos } from '../../../../shared/formato.ts';
 import { formatearRut } from '../../../../shared/rut.ts';
 import { puedeRegistrarCompras, type CompraCompleta } from './tipos.ts';
 
@@ -203,7 +203,18 @@ export function DetalleCompra() {
         </div>
       </div>
 
-      {esFactura && <Pagos doc={doc} gestiona={gestiona} actualizar={setDoc} />}
+      {esFactura && (
+        <Pagos
+          titulo="Pagos"
+          palabra="pago"
+          lista={doc.pagos}
+          saldo={doc.saldo}
+          puedeRegistrar={gestiona && registrado}
+          puedeEliminar={gestiona}
+          registrar={async (datos) => setDoc(await api.post<CompraCompleta>(`/compras/${doc.id}/pagos`, datos))}
+          eliminar={async (pagoId) => setDoc(await api.delete<CompraCompleta>(`/compras/${doc.id}/pagos/${pagoId}`))}
+        />
+      )}
 
       <Adjuntos documentoId={doc.id} folio={doc.folio} proveedor={doc.proveedorRazonSocial} />
 
@@ -230,136 +241,6 @@ function Cifra({ titulo, valor, destacado = false }: { titulo: string; valor: nu
         {formatearPesos(Math.abs(valor))}
       </p>
     </div>
-  );
-}
-
-function Pagos({ doc, gestiona, actualizar }: { doc: CompraCompleta; gestiona: boolean; actualizar: (d: CompraCompleta) => void }) {
-  const [fecha, setFecha] = useState(hoyIso());
-  const [monto, setMonto] = useState('');
-  const [medio, setMedio] = useState<MedioPago>('transferencia');
-  const [referencia, setReferencia] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [enviando, setEnviando] = useState(false);
-  const puedePagar = gestiona && doc.estado === 'registrado' && doc.saldo > 0;
-
-  async function pagar(e: FormEvent) {
-    e.preventDefault();
-    setError(null);
-    const valor = Math.trunc(Number(monto));
-    if (!valor || valor <= 0) return setError('Escribe el monto en pesos');
-    if (valor > doc.saldo) return setError(`El pago no puede superar el saldo de ${formatearPesos(doc.saldo)}`);
-    setEnviando(true);
-    try {
-      actualizar(await api.post<CompraCompleta>(`/compras/${doc.id}/pagos`, { fecha, monto: valor, medio, referencia: referencia.trim() || undefined }));
-      setMonto('');
-      setReferencia('');
-    } catch (err) {
-      setError(mensajeDeError(err));
-    } finally {
-      setEnviando(false);
-    }
-  }
-
-  async function eliminar(pagoId: number) {
-    setError(null);
-    try {
-      actualizar(await api.delete<CompraCompleta>(`/compras/${doc.id}/pagos/${pagoId}`));
-    } catch (err) {
-      setError(mensajeDeError(err));
-    }
-  }
-
-  return (
-    <div className="tarjeta space-y-4">
-      <h2 className="font-medium text-slate-900">Pagos</h2>
-      {doc.pagos.length === 0 ? (
-        <p className="text-sm text-slate-500">Aún no hay pagos registrados.</p>
-      ) : (
-        <table className="w-full text-left text-sm">
-          <thead className="text-slate-600">
-            <tr>
-              <th className="py-1 font-medium">Fecha</th>
-              <th className="py-1 font-medium">Medio</th>
-              <th className="py-1 font-medium">Referencia</th>
-              <th className="py-1 text-right font-medium">Monto</th>
-              <th className="w-24" />
-            </tr>
-          </thead>
-          <tbody>
-            {doc.pagos.map((p) => (
-              <tr key={p.id} className="border-t border-slate-100">
-                <td className="py-2">{formatearDia(p.fecha)}</td>
-                <td className="py-2">{NOMBRE_MEDIO_PAGO[p.medio]}</td>
-                <td className="py-2 text-slate-600">{p.referencia ?? ''}</td>
-                <td className="py-2 text-right">{formatearPesos(p.monto)}</td>
-                <td className="py-2 text-right">
-                  {gestiona && (
-                    <BotonConfirmar texto="Eliminar" confirmar={`¿Eliminar el pago de ${formatearPesos(p.monto)}?`} accion={() => void eliminar(p.id)} />
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {puedePagar && (
-        <form onSubmit={pagar} className="grid gap-3 border-t border-slate-200 pt-4 sm:grid-cols-[9rem_9rem_10rem_1fr_auto] sm:items-end">
-          <label className="block space-y-1">
-            <span className="text-sm text-slate-600">Fecha</span>
-            <input className="campo" type="date" required value={fecha} onChange={(e) => setFecha(e.target.value)} />
-          </label>
-          <label className="block space-y-1">
-            <span className="text-sm text-slate-600">Monto</span>
-            <input className="campo" type="number" min={1} step={1} placeholder={String(doc.saldo)} value={monto} onChange={(e) => setMonto(e.target.value)} />
-          </label>
-          <label className="block space-y-1">
-            <span className="text-sm text-slate-600">Medio</span>
-            <select className="campo" value={medio} onChange={(e) => setMedio(e.target.value as MedioPago)}>
-              {MEDIOS_PAGO.map((m) => (
-                <option key={m} value={m}>
-                  {NOMBRE_MEDIO_PAGO[m]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block space-y-1">
-            <span className="text-sm text-slate-600">N° de transferencia o cheque</span>
-            <input className="campo" maxLength={60} value={referencia} onChange={(e) => setReferencia(e.target.value)} />
-          </label>
-          <div className="flex gap-2">
-            <button type="button" className="boton-secundario" onClick={() => setMonto(String(doc.saldo))}>
-              Todo
-            </button>
-            <button className="boton" disabled={enviando}>
-              {enviando ? 'Guardando…' : 'Registrar pago'}
-            </button>
-          </div>
-        </form>
-      )}
-      {error && <Aviso>{error}</Aviso>}
-    </div>
-  );
-}
-
-function BotonConfirmar({ texto, confirmar, accion }: { texto: string; confirmar: string; accion: () => void }) {
-  const [preguntando, setPreguntando] = useState(false);
-  if (!preguntando) {
-    return (
-      <button className="text-sm text-slate-500 hover:text-red-700" onClick={() => setPreguntando(true)}>
-        {texto}
-      </button>
-    );
-  }
-  return (
-    <span className="inline-flex items-center gap-2 text-sm">
-      <span className="sr-only">{confirmar}</span>
-      <button className="text-red-700 hover:underline" title={confirmar} onClick={accion}>
-        Sí, {texto.toLowerCase()}
-      </button>
-      <button className="text-slate-500 hover:underline" onClick={() => setPreguntando(false)}>
-        No
-      </button>
-    </span>
   );
 }
 
