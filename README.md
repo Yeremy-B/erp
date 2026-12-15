@@ -2,7 +2,7 @@
 
 ERP web para pymes chilenas: contabilidad, recursos humanos, ventas, compras e inventario, con documentos reales que se suben y se descargan.
 
-Se construye por etapas, en el orden del informe de investigación. Esta rama contiene la **etapa 1 (maestros)** sobre la etapa 0.
+Se construye por etapas, en el orden del informe de investigación. Esta rama contiene hasta la **etapa 7 (recursos humanos)**.
 
 ## Plan por etapas
 
@@ -15,7 +15,7 @@ Se construye por etapas, en el orden del informe de investigación. Esta rama co
 | 4. Compras | Facturas y notas de crédito de proveedores, pagos, cuentas por pagar, libro de compras a Excel | Lista |
 | 5. Contabilidad | Asientos manuales y automáticos, asientos desde Excel, libro diario, mayor y balance de 8 columnas exportables a Excel | Lista |
 | 6. Reportes | Cobros de facturas, libros de compra y venta, IVA mensual, por cobrar y por pagar por antigüedad, estado de resultados y balance general, todo exportable a Excel | Lista |
-| 7. RR.HH. | Ficha del trabajador, contratos (PDF generado y versión firmada subida), documentos por trabajador, vacaciones, portal del trabajador | Pendiente |
+| 7. RR.HH. | Ficha del trabajador, contratos (PDF generado y versión firmada subida), documentos por trabajador, vacaciones, portal del trabajador | Lista |
 | 8. Remuneraciones | Liquidación en PDF, Previred, Libro de Remuneraciones Electrónico, finiquitos, centralización contable | Pendiente |
 | 9. Facturación electrónica | Emisión de DTE a través de un proveedor autorizado por el SII, en ambiente de pruebas | Pendiente |
 
@@ -172,6 +172,16 @@ TEST_DATABASE_URL=postgres://usuario:clave@localhost:5432/erp_test npm test
 - **Estado de resultados** para un rango de fechas y **balance general** a una fecha, agrupados según el plan de cuentas. Salen de los asientos vigentes, así que las ventas y compras aparecen una vez centralizadas. El balance muestra el resultado del ejercicio y, si falta el asiento de cierre, el de años anteriores.
 - **Inicio** muestra las ventas y compras del mes y lo que hay por cobrar y por pagar, con lo vencido.
 - Todo se descarga en Excel. Los libros y los saldos los ven todos; el IVA, el estado de resultados y el balance son de administración y contabilidad.
+
+## Recursos humanos
+
+- **Ficha del trabajador** con datos personales, AFP, salud y cuenta para el pago. Se cargan a mano o desde Excel (con plantilla) y se exportan a Excel.
+- **Contratos:** se arman en el sistema y se descargan en PDF con las cláusulas del art. 10 del Código del Trabajo. Es un modelo: hay que revisarlo antes de firmar. Mientras está en borrador se puede editar y el PDF lo dice en rojo. Al marcarlo vigente, el contrato anterior termina y el cargo de la ficha se actualiza. La versión firmada se sube y queda junto al contrato. Avisa si la jornada pasa el máximo legal (42 horas desde abril de 2026, 40 desde abril de 2028).
+- **Documentos por trabajador** (liquidaciones, certificados, anexos, licencias…). Al subir uno se elige si el trabajador lo ve en su portal. No aparecen en la sección general de Documentos.
+- **Vacaciones:** 1,25 días hábiles por mes completo trabajado, sin contar sábados, domingos ni feriados. RR.HH. las registra (aprobadas o por aprobar) y aprueba o rechaza las que piden los trabajadores. Las aprobadas tienen comprobante en PDF. El **feriado progresivo** no se calcula solo: se suma con el ajuste de días cuando el trabajador acredita sus años. **La lista de feriados está en `shared/rrhh.ts` y hay que actualizarla cada año.**
+- **Desvincular** guarda la fecha y la causal, termina los contratos vigentes y suspende el acceso al portal. Se puede reincorporar. El finiquito llega con remuneraciones.
+- **Portal del trabajador:** desde la ficha se le da acceso con su email. Si no tenía cuenta, se crea con una contraseña temporal que se muestra una sola vez. El trabajador ve sus datos, sus contratos, los documentos visibles para él y su saldo de vacaciones, y pide vacaciones (no más que su saldo). No ve nada más del sistema.
+- **Roles:** RR.HH. lo ven administración y el rol "Recursos humanos". Las fichas no las ven ventas ni contabilidad. Un usuario interno que además tiene ficha ve "Mi portal" en el menú.
 
 ## Documentos
 

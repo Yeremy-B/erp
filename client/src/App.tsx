@@ -10,7 +10,7 @@ import {
   Login,
   SinConexion,
 } from './pages/Acceso.tsx';
-import { Inicio, Proximamente } from './pages/Inicio.tsx';
+import { Inicio } from './pages/Inicio.tsx';
 import { MiEmpresa } from './pages/MiEmpresa.tsx';
 import { Usuarios } from './pages/Usuarios.tsx';
 import { Documentos } from './pages/Documentos.tsx';
@@ -29,10 +29,9 @@ import { Contabilidad } from './pages/contabilidad/Contabilidad.tsx';
 import { NuevoAsiento } from './pages/contabilidad/NuevoAsiento.tsx';
 import { DetalleAsiento } from './pages/contabilidad/DetalleAsiento.tsx';
 import { Reportes } from './pages/reportes/Reportes.tsx';
-
-const PROXIMOS: [string, string][] = [
-  ['/rrhh', 'Recursos humanos'],
-];
+import { Trabajadores } from './pages/rrhh/Trabajadores.tsx';
+import { FichaTrabajador } from './pages/rrhh/FichaTrabajador.tsx';
+import { Portal } from './pages/portal/Portal.tsx';
 
 export function App() {
   const { estado, sesion, cargando, errorConexion, recargar } = useSesion();
@@ -54,6 +53,21 @@ export function App() {
 
   const esAdmin = sesion.empresaActiva.rol === 'administrador';
   const puedeContabilidad = esAdmin || sesion.empresaActiva.rol === 'contabilidad';
+  const puedeRrhh = esAdmin || sesion.empresaActiva.rol === 'rrhh';
+
+  // Quien entra solo como trabajador ve su portal y su cuenta, nada más.
+  if (sesion.empresaActiva.rol === 'trabajador') {
+    return (
+      <Routes>
+        <Route element={<Layout />}>
+          <Route index element={<Portal />} />
+          <Route path="configuracion/cuenta" element={<CambiarPassword />} />
+          <Route path="*" element={<Navigate to="/" />} />
+        </Route>
+      </Routes>
+    );
+  }
+
   return (
     <Routes>
       <Route element={<Layout />}>
@@ -75,9 +89,9 @@ export function App() {
         <Route path="contabilidad/asientos/nuevo" element={puedeContabilidad ? <NuevoAsiento key={location.search} /> : <SinAcceso />} />
         <Route path="contabilidad/asientos/:id" element={puedeContabilidad ? <DetalleAsiento /> : <SinAcceso />} />
         <Route path="reportes" element={<Reportes contable={puedeContabilidad} />} />
-        {PROXIMOS.map(([ruta, titulo]) => (
-          <Route key={ruta} path={ruta} element={<Proximamente titulo={titulo} />} />
-        ))}
+        <Route path="rrhh" element={puedeRrhh ? <Trabajadores /> : <SinAcceso />} />
+        <Route path="rrhh/:id" element={puedeRrhh ? <FichaTrabajador key={location.pathname} /> : <SinAcceso />} />
+        {sesion.empresaActiva.esTrabajador && <Route path="mi-portal" element={<Portal />} />}
         <Route path="configuracion/empresa" element={esAdmin ? <MiEmpresa /> : <Navigate to="/" />} />
         <Route path="configuracion/usuarios" element={esAdmin ? <Usuarios /> : <Navigate to="/" />} />
         <Route path="configuracion/cuenta" element={<CambiarPassword />} />

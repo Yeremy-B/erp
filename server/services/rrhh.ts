@@ -155,8 +155,8 @@ export function pdfContrato(empresa: Empresa, t: Trabajador, c: Contrato): Promi
     pdf.moveDown(0.6);
   };
   const clausula = (titulo: string, texto: string) => {
-    pdf.fillColor('#000').font('Helvetica-Bold').fontSize(10).text(titulo, { width: ancho, continued: true });
-    pdf.font('Helvetica').text(` ${texto}`, { width: ancho, align: 'justify', lineGap: 2 });
+    pdf.fillColor('#000').font('Helvetica-Bold').fontSize(10).text(`${titulo} `, { width: ancho, align: 'justify', lineGap: 2, continued: true });
+    pdf.font('Helvetica').text(texto, { width: ancho, align: 'justify', lineGap: 2 });
     pdf.moveDown(0.6);
   };
 

@@ -31,7 +31,7 @@ const MENU: { titulo?: string; enlaces: Enlace[] }[] = [
       { a: '/compras', texto: 'Compras' },
       { a: '/contabilidad', texto: 'Contabilidad', roles: ['administrador', 'contabilidad'] },
       { a: '/reportes', texto: 'Reportes' },
-      { a: '/rrhh', texto: 'Recursos humanos' },
+      { a: '/rrhh', texto: 'Recursos humanos', roles: ['administrador', 'rrhh'] },
     ],
   },
   {
@@ -50,6 +50,12 @@ export function Layout() {
   const [error, setError] = useState<string | null>(null);
   if (!sesion?.empresaActiva) return null;
   const esAdmin = sesion.empresaActiva.rol === 'administrador';
+  const menu: typeof MENU =
+    sesion.empresaActiva.rol === 'trabajador'
+      ? [{ enlaces: [{ a: '/', texto: 'Mi portal' }, { a: '/configuracion/cuenta', texto: 'Mi cuenta' }] }]
+      : sesion.empresaActiva.esTrabajador
+        ? [{ enlaces: [...MENU[0]!.enlaces, { a: '/mi-portal', texto: 'Mi portal' }] }, ...MENU.slice(1)]
+        : MENU;
 
   return (
     <div className="min-h-screen md:flex">
@@ -58,7 +64,7 @@ export function Layout() {
       >
         <div className="hidden px-5 py-5 text-lg font-semibold text-sky-800 md:block">ERP</div>
         <nav className="space-y-5 px-3 pb-6 md:pt-0 pt-3">
-          {MENU.map((grupo, i) => (
+          {menu.map((grupo, i) => (
             <div key={i}>
               {grupo.titulo && (
                 <p className="px-2 pb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">{grupo.titulo}</p>
