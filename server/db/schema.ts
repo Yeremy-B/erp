@@ -24,6 +24,16 @@ import { TIPOS_PRODUCTO } from '../../shared/maestros.ts';
 import { ESTADOS_DOCUMENTO_VENTA, TIPOS_DOCUMENTO_VENTA } from '../../shared/ventas.ts';
 import { TIPOS_MOVIMIENTO } from '../../shared/inventario.ts';
 import { ESTADOS_DOCUMENTO_COMPRA, MEDIOS_PAGO, TIPOS_DOCUMENTO_COMPRA } from '../../shared/compras.ts';
+import {
+  ESTADOS_CONTRATO,
+  ESTADOS_TRABAJADOR,
+  ESTADOS_VACACION,
+  GRATIFICACIONES,
+  TIPOS_CONTRATO,
+  type Afp,
+  type SistemaSalud,
+  type TipoCuentaBanco,
+} from '../../shared/rrhh.ts';
 
 /**
  * Regla para todos los módulos que vienen: cada tabla de negocio lleva empresa_id,
@@ -573,3 +583,125 @@ export const configuracionContable = pgTable('configuracion_contable', {
   caja: cuentaIntegracion('cuenta_caja'),
   actualizadoEn: timestamp('actualizado_en', { withTimezone: true }).notNull().defaultNow(),
 });
+
+// ─── Recursos humanos ────────────────────────────────────────────────────────
+
+export const estadoTrabajadorEnum = pgEnum('estado_trabajador', ESTADOS_TRABAJADOR);
+export const tipoContratoEnum = pgEnum('tipo_contrato', TIPOS_CONTRATO);
+export const estadoContratoEnum = pgEnum('estado_contrato', ESTADOS_CONTRATO);
+export const gratificacionEnum = pgEnum('gratificacion', GRATIFICACIONES);
+export const estadoVacacionEnum = pgEnum('estado_vacacion', ESTADOS_VACACION);
+
+/**
+ * Ficha del trabajador. El RUT no se repite dentro de una empresa. usuario_id es su acceso
+ * al portal del trabajador, si se lo dieron.
+ */
+export const trabajadores = pgTable(
+  'trabajadores',
+  {
+    id: serial('id').primaryKey(),
+    empresaId: integer('empresa_id')
+      .notNull()
+      .references(() => empresas.id, { onDelete: 'cascade' }),
+    rut: varchar('rut', { length: 12 }).notNull(),
+    nombres: varchar('nombres', { length: 120 }).notNull(),
+    apellidoPaterno: varchar('apellido_paterno', { length: 80 }).notNull(),
+    apellidoMaterno: varchar('apellido_materno', { length: 80 }),
+    fechaNacimiento: date('fecha_nacimiento', { mode: 'string' }),
+    sexo: varchar('sexo', { length: 1 }).$type<'F' | 'M'>(),
+    nacionalidad: varchar('nacionalidad', { length: 60 }).notNull().default('Chilena'),
+    estadoCivil: varchar('estado_civil', { length: 30 }),
+    direccion: varchar('direccion', { length: 200 }),
+    comuna: varchar('comuna', { length: 100 }),
+    ciudad: varchar('ciudad', { length: 100 }),
+    telefono: varchar('telefono', { length: 30 }),
+    email: varchar('email', { length: 200 }),
+    cargo: varchar('cargo', { length: 120 }),
+    area: varchar('area', { length: 120 }),
+    fechaIngreso: date('fecha_ingreso', { mode: 'string' }).notNull(),
+    afp: varchar('afp', { length: 20 }).$type<Afp>(),
+    salud: varchar('salud', { length: 10 }).$type<SistemaSalud>().notNull().default('fonasa'),
+    isapre: varchar('isapre', { length: 80 }),
+    banco: varchar('banco', { length: 80 }),
+    tipoCuentaBanco: varchar('tipo_cuenta_banco', { length: 20 }).$type<TipoCuentaBanco>(),
+    numeroCuentaBanco: varchar('numero_cuenta_banco', { length: 30 }),
+    contactoEmergencia: varchar('contacto_emergencia', { length: 120 }),
+    telefonoEmergencia: varchar('telefono_emergencia', { length: 30 }),
+    /**
+     * Días de vacaciones que se suman (o restan) a lo devengado: saldo que traía al empezar a
+     * usar el sistema, feriado progresivo acreditado, etc.
+     */
+    vacacionesAjuste: numeric('vacaciones_ajuste', { precision: 6, scale: 2, mode: 'number' }).notNull().default(0),
+    vacacionesAjusteNota: varchar('vacaciones_ajuste_nota', { length: 200 }),
+    estado: estadoTrabajadorEnum('estado').notNull().default('activo'),
+    fechaTermino: date('fecha_termino', { mode: 'string' }),
+    motivoTermino: varchar('motivo_termino', { length: 200 }),
+    usuarioId: integer('usuario_id').references(() => usuarios.id, { onDelete: 'set null' }),
+    creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('trabajadores_empresa_rut_uq').on(t.empresaId, t.rut),
+    uniqueIndex('trabajadores_empresa_usuario_uq').on(t.empresaId, t.usuarioId),
+  ],
+);
+
+/**
+ * Contratos de trabajo. El PDF se genera desde estos datos como modelo; la versión firmada
+ * se sube y queda enlazada en documento_firmado_id.
+ */
+export const contratos = pgTable(
+  'contratos',
+  {
+    id: serial('id').primaryKey(),
+    empresaId: integer('empresa_id')
+      .notNull()
+      .references(() => empresas.id, { onDelete: 'cascade' }),
+    trabajadorId: integer('trabajador_id')
+      .notNull()
+      .references(() => trabajadores.id, { onDelete: 'restrict' }),
+    tipo: tipoContratoEnum('tipo').notNull(),
+    estado: estadoContratoEnum('estado').notNull().default('borrador'),
+    fechaInicio: date('fecha_inicio', { mode: 'string' }).notNull(),
+    fechaTermino: date('fecha_termino', { mode: 'string' }),
+    cargo: varchar('cargo', { length: 120 }).notNull(),
+    funciones: varchar('funciones', { length: 2000 }).notNull(),
+    lugarTrabajo: varchar('lugar_trabajo', { length: 200 }).notNull(),
+    jornadaHoras: numeric('jornada_horas', { precision: 4, scale: 1, mode: 'number' }).notNull(),
+    distribucionJornada: varchar('distribucion_jornada', { length: 300 }).notNull(),
+    sueldoBase: bigint('sueldo_base', { mode: 'number' }).notNull(),
+    gratificacion: gratificacionEnum('gratificacion').notNull(),
+    colacion: bigint('colacion', { mode: 'number' }).notNull().default(0),
+    movilizacion: bigint('movilizacion', { mode: 'number' }).notNull().default(0),
+    otrasClausulas: varchar('otras_clausulas', { length: 4000 }),
+    documentoFirmadoId: integer('documento_firmado_id').references(() => documentos.id, { onDelete: 'set null' }),
+    creadoPor: integer('creado_por').references(() => usuarios.id, { onDelete: 'set null' }),
+    creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('contratos_trabajador_idx').on(t.empresaId, t.trabajadorId)],
+);
+
+/** Vacaciones: las pide el trabajador (o RR.HH. por él) y RR.HH. las aprueba o rechaza. */
+export const vacaciones = pgTable(
+  'vacaciones',
+  {
+    id: serial('id').primaryKey(),
+    empresaId: integer('empresa_id')
+      .notNull()
+      .references(() => empresas.id, { onDelete: 'cascade' }),
+    trabajadorId: integer('trabajador_id')
+      .notNull()
+      .references(() => trabajadores.id, { onDelete: 'restrict' }),
+    desde: date('desde', { mode: 'string' }).notNull(),
+    hasta: date('hasta', { mode: 'string' }).notNull(),
+    /** Días hábiles que descuenta, calculados al pedirlas. */
+    dias: numeric('dias', { precision: 6, scale: 2, mode: 'number' }).notNull(),
+    estado: estadoVacacionEnum('estado').notNull().default('solicitada'),
+    comentario: varchar('comentario', { length: 500 }),
+    motivoResolucion: varchar('motivo_resolucion', { length: 300 }),
+    solicitadaPor: integer('solicitada_por').references(() => usuarios.id, { onDelete: 'set null' }),
+    solicitadaEn: timestamp('solicitada_en', { withTimezone: true }).notNull().defaultNow(),
+    resueltaPor: integer('resuelta_por').references(() => usuarios.id, { onDelete: 'set null' }),
+    resueltaEn: timestamp('resuelta_en', { withTimezone: true }),
+  },
+  (t) => [index('vacaciones_trabajador_idx').on(t.empresaId, t.trabajadorId, t.desde)],
+);

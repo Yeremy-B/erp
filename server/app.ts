@@ -7,6 +7,9 @@ import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import { variablesFaltantes } from './env.ts';
 import { requireAuth, requireEmpresa, requireRol } from './middleware/auth.ts';
+import { ROLES_INTERNOS, ROLES_RRHH } from '../shared/roles.ts';
+import { rutasRrhh } from './routes/rrhh.ts';
+import { rutasPortal } from './routes/portal.ts';
 import { rutasEstado } from './routes/estado.ts';
 import { rutasAuth } from './routes/auth.ts';
 import { rutasEmpresa } from './routes/empresa.ts';
@@ -58,18 +61,21 @@ export function crearApp(opciones: OpcionesApp = {}) {
   app.use('/api/auth/configuracion-inicial', limiteLogin);
   app.use('/api/auth', rutasAuth);
 
-  // Todo lo que sigue exige sesión y empresa activa.
-  app.use('/api/empresa', requireAuth, requireEmpresa, rutasEmpresa);
-  app.use('/api/usuarios', requireAuth, requireEmpresa, rutasUsuarios);
-  app.use('/api/documentos', requireAuth, requireEmpresa, rutasDocumentos);
-  app.use('/api/cuentas', requireAuth, requireEmpresa, rutasCuentas);
-  app.use('/api/terceros', requireAuth, requireEmpresa, rutasTerceros);
-  app.use('/api/productos', requireAuth, requireEmpresa, rutasProductos);
-  app.use('/api/ventas', requireAuth, requireEmpresa, rutasVentas);
-  app.use('/api/inventario', requireAuth, requireEmpresa, rutasInventario);
-  app.use('/api/compras', requireAuth, requireEmpresa, rutasCompras);
+  // Todo lo que sigue exige sesión y empresa activa. El rol trabajador solo entra a su portal.
+  const interno = requireRol(...ROLES_INTERNOS);
+  app.use('/api/empresa', requireAuth, requireEmpresa, interno, rutasEmpresa);
+  app.use('/api/usuarios', requireAuth, requireEmpresa, interno, rutasUsuarios);
+  app.use('/api/documentos', requireAuth, requireEmpresa, interno, rutasDocumentos);
+  app.use('/api/cuentas', requireAuth, requireEmpresa, interno, rutasCuentas);
+  app.use('/api/terceros', requireAuth, requireEmpresa, interno, rutasTerceros);
+  app.use('/api/productos', requireAuth, requireEmpresa, interno, rutasProductos);
+  app.use('/api/ventas', requireAuth, requireEmpresa, interno, rutasVentas);
+  app.use('/api/inventario', requireAuth, requireEmpresa, interno, rutasInventario);
+  app.use('/api/compras', requireAuth, requireEmpresa, interno, rutasCompras);
   app.use('/api/contabilidad', requireAuth, requireEmpresa, requireRol('administrador', 'contabilidad'), rutasContabilidad);
-  app.use('/api/reportes', requireAuth, requireEmpresa, rutasReportes);
+  app.use('/api/reportes', requireAuth, requireEmpresa, interno, rutasReportes);
+  app.use('/api/rrhh', requireAuth, requireEmpresa, requireRol(...ROLES_RRHH), rutasRrhh);
+  app.use('/api/portal', requireAuth, requireEmpresa, rutasPortal);
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Ruta no encontrada' }));
 

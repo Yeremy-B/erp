@@ -12,6 +12,8 @@ export interface EmpresaDeUsuario {
   rut: string;
   razonSocial: string;
   rol: Rol;
+  /** Tiene una ficha de trabajador enlazada en esta empresa (entra al portal del trabajador). */
+  esTrabajador: boolean;
 }
 
 /** Sesión del usuario conectado. */

@@ -57,6 +57,13 @@
       "when": 1797368128538,
       "tag": "0007_venta_sin_stock",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797368762393,
+      "tag": "0008_rrhh",
+      "breakpoints": true
     }
   ]
 }

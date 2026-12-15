@@ -1,9 +1,9 @@
 import jwt from 'jsonwebtoken';
 import type { Response } from 'express';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { env } from '../env.ts';
 import { obtenerDb } from '../db/index.ts';
-import { empresas, usuarioEmpresa, usuarios } from '../db/schema.ts';
+import { empresas, trabajadores, usuarioEmpresa, usuarios } from '../db/schema.ts';
 import type { EmpresaDeUsuario, Sesion } from '../../shared/tipos.ts';
 
 export const COOKIE_SESION = 'erp_sesion';
@@ -57,9 +57,11 @@ export async function empresasDelUsuario(usuarioId: number): Promise<EmpresaDeUs
       rut: empresas.rut,
       razonSocial: empresas.razonSocial,
       rol: usuarioEmpresa.rol,
+      esTrabajador: sql<boolean>`${trabajadores.id} is not null`,
     })
     .from(usuarioEmpresa)
     .innerJoin(empresas, eq(empresas.id, usuarioEmpresa.empresaId))
+    .leftJoin(trabajadores, and(eq(trabajadores.empresaId, usuarioEmpresa.empresaId), eq(trabajadores.usuarioId, usuarioEmpresa.usuarioId)))
     .where(and(eq(usuarioEmpresa.usuarioId, usuarioId), eq(usuarioEmpresa.activo, true)))
     .orderBy(empresas.razonSocial);
   return filas;

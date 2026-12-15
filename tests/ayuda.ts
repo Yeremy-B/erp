@@ -23,7 +23,7 @@ export async function prepararApp(url: string): Promise<{ app: Express; cerrarDb
 /** Crea una empresa con un usuario del rol indicado, directo en la base, y devuelve su sesión. */
 export async function entrarComo(
   app: Express,
-  datos: { rut: string; email: string; rol: 'administrador' | 'ventas' | 'contabilidad'; empresaId?: number },
+  datos: { rut: string; email: string; rol: 'administrador' | 'ventas' | 'contabilidad' | 'rrhh'; empresaId?: number },
 ) {
   const { obtenerDb } = await import('../server/db/index.ts');
   const { empresas, usuarios, usuarioEmpresa } = await import('../server/db/schema.ts');

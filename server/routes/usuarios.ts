@@ -108,6 +108,9 @@ rutasUsuarios.patch('/:id', async (req, res) => {
       .where(and(eq(usuarioEmpresa.usuarioId, usuarioId), eq(usuarioEmpresa.empresaId, req.empresaId!)));
     if (!vinculo) return { estado: 404, error: 'Usuario no encontrado en esta empresa' } as const;
 
+    if (vinculo.rol === 'trabajador' && datos.rol) {
+      return { estado: 409, error: 'El acceso al portal del trabajador se da y se quita desde su ficha en Recursos humanos' } as const;
+    }
     const nuevoRol = datos.rol ?? vinculo.rol;
     const nuevoActivo = datos.activo ?? vinculo.activo;
     const dejaDeSerAdmin = vinculo.rol === 'administrador' && vinculo.activo && (nuevoRol !== 'administrador' || !nuevoActivo);

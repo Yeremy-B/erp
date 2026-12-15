@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api, mensajeDeError } from '../api.ts';
 import { useSesion } from '../sesion.tsx';
 import { Aviso, Campo, Cargando, Titulo } from '../components/ui.tsx';
-import { NOMBRE_ROL, ROLES, type Rol } from '../../../shared/roles.ts';
+import { NOMBRE_ROL, ROLES_INTERNOS, type Rol } from '../../../shared/roles.ts';
 import type { UsuarioDeEmpresa } from '../../../shared/tipos.ts';
 
 export function Usuarios() {
@@ -63,7 +63,7 @@ export function Usuarios() {
           <label className="block space-y-1">
             <span className="text-sm font-medium text-slate-700">Rol</span>
             <select className="campo" value={rol} onChange={(e) => setRol(e.target.value as Rol)}>
-              {ROLES.map((r) => (
+              {ROLES_INTERNOS.map((r) => (
                 <option key={r} value={r}>
                   {NOMBRE_ROL[r]}
                 </option>
@@ -111,18 +111,24 @@ export function Usuarios() {
                   </td>
                   <td className="px-4 py-2 text-slate-600">{u.email}</td>
                   <td className="px-4 py-2">
-                    <select
-                      className="campo w-auto py-1"
-                      value={u.rol}
-                      aria-label={`Rol de ${u.nombre}`}
-                      onChange={(e) => void cambiar(u.id, { rol: e.target.value as Rol })}
-                    >
-                      {ROLES.map((r) => (
-                        <option key={r} value={r}>
-                          {NOMBRE_ROL[r]}
-                        </option>
-                      ))}
-                    </select>
+                    {u.rol === 'trabajador' ? (
+                      <span className="text-slate-600" title="El acceso al portal se da y se quita desde la ficha del trabajador">
+                        {NOMBRE_ROL.trabajador}
+                      </span>
+                    ) : (
+                      <select
+                        className="campo w-auto py-1"
+                        value={u.rol}
+                        aria-label={`Rol de ${u.nombre}`}
+                        onChange={(e) => void cambiar(u.id, { rol: e.target.value as Rol })}
+                      >
+                        {ROLES_INTERNOS.map((r) => (
+                          <option key={r} value={r}>
+                            {NOMBRE_ROL[r]}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </td>
                   <td className="px-4 py-2">
                     <button className="boton-secundario py-1" onClick={() => void cambiar(u.id, { activo: !u.activo })}>

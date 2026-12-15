@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { validarRut } from './rut.ts';
-import { ROLES } from './roles.ts';
+import { ROLES_INTERNOS } from './roles.ts';
 
 /** Esquemas de validación compartidos entre formularios y API. */
 
@@ -58,7 +58,8 @@ export const cambiarPasswordSchema = z.object({
   nueva: passwordSchema,
 });
 
-export const rolSchema = z.enum(ROLES);
+// El rol trabajador no se da desde Usuarios: se da desde la ficha del trabajador, que lo enlaza.
+export const rolSchema = z.enum(ROLES_INTERNOS);
 
 export const nuevoUsuarioSchema = z.object({
   nombre: texto(120),
