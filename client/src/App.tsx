@@ -14,12 +14,11 @@ import { Inicio, Proximamente } from './pages/Inicio.tsx';
 import { MiEmpresa } from './pages/MiEmpresa.tsx';
 import { Usuarios } from './pages/Usuarios.tsx';
 import { Documentos } from './pages/Documentos.tsx';
+import { PlanDeCuentas } from './pages/maestros/PlanDeCuentas.tsx';
+import { Terceros } from './pages/maestros/Terceros.tsx';
+import { Productos } from './pages/maestros/Productos.tsx';
 
 const PROXIMOS: [string, string][] = [
-  ['/maestros/clientes', 'Clientes'],
-  ['/maestros/proveedores', 'Proveedores'],
-  ['/maestros/productos', 'Productos'],
-  ['/maestros/bodegas', 'Bodegas'],
   ['/rrhh', 'Recursos humanos'],
   ['/contabilidad', 'Contabilidad'],
   ['/ventas', 'Ventas'],
@@ -51,6 +50,10 @@ export function App() {
       <Route element={<Layout />}>
         <Route index element={<Inicio />} />
         <Route path="documentos" element={<Documentos />} />
+        <Route path="maestros/plan-de-cuentas" element={<PlanDeCuentas />} />
+        <Route path="maestros/clientes" element={<Terceros tipo="cliente" />} />
+        <Route path="maestros/proveedores" element={<Terceros tipo="proveedor" />} />
+        <Route path="maestros/productos" element={<Productos />} />
         {PROXIMOS.map(([ruta, titulo]) => (
           <Route key={ruta} path={ruta} element={<Proximamente titulo={titulo} />} />
         ))}

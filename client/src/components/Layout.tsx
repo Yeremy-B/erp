@@ -15,21 +15,21 @@ const MENU: { titulo?: string; enlaces: Enlace[] }[] = [
   {
     titulo: 'Maestros',
     enlaces: [
+      { a: '/maestros/plan-de-cuentas', texto: 'Plan de cuentas' },
       { a: '/maestros/clientes', texto: 'Clientes' },
       { a: '/maestros/proveedores', texto: 'Proveedores' },
-      { a: '/maestros/productos', texto: 'Productos' },
-      { a: '/maestros/bodegas', texto: 'Bodegas' },
+      { a: '/maestros/productos', texto: 'Productos y servicios' },
     ],
   },
   {
     titulo: 'Gestión',
     enlaces: [
-      { a: '/rrhh', texto: 'Recursos humanos' },
-      { a: '/contabilidad', texto: 'Contabilidad' },
       { a: '/ventas', texto: 'Ventas' },
-      { a: '/compras', texto: 'Compras' },
       { a: '/inventario', texto: 'Inventario' },
+      { a: '/compras', texto: 'Compras' },
+      { a: '/contabilidad', texto: 'Contabilidad' },
       { a: '/reportes', texto: 'Reportes' },
+      { a: '/rrhh', texto: 'Recursos humanos' },
     ],
   },
   {

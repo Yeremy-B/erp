@@ -51,3 +51,39 @@ export function PantallaCentrada({ children }: { children: ReactNode }) {
 export function Cargando() {
   return <p className="p-6 text-sm text-slate-500">Cargando…</p>;
 }
+
+/** Casilla con texto, para formularios. */
+export function Casilla({
+  etiqueta,
+  marcada,
+  cambiar,
+  disabled,
+}: {
+  etiqueta: string;
+  marcada: boolean;
+  cambiar: (v: boolean) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <label className="flex items-center gap-2 text-sm text-slate-700">
+      <input
+        type="checkbox"
+        className="size-4 rounded border-slate-300"
+        checked={marcada}
+        disabled={disabled}
+        onChange={(e) => cambiar(e.target.checked)}
+      />
+      {etiqueta}
+    </label>
+  );
+}
+
+/** Etiqueta pequeña de estado. */
+export function Insignia({ children, tono = 'gris' }: { children: ReactNode; tono?: 'gris' | 'verde' | 'azul' }) {
+  const estilos = {
+    gris: 'bg-slate-100 text-slate-600',
+    verde: 'bg-emerald-50 text-emerald-700',
+    azul: 'bg-sky-50 text-sky-700',
+  }[tono];
+  return <span className={`inline-block rounded px-1.5 py-0.5 text-xs font-medium ${estilos}`}>{children}</span>;
+}

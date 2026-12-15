@@ -11,8 +11,12 @@ import {
   primaryKey,
   index,
   customType,
+  bigint,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import { ROLES } from '../../shared/roles.ts';
+import { TIPOS_CUENTA } from '../../shared/contabilidad.ts';
+import { TIPOS_PRODUCTO } from '../../shared/maestros.ts';
 
 /**
  * Regla para todos los módulos que vienen: cada tabla de negocio lleva empresa_id,
@@ -123,3 +127,76 @@ export const documentosContenido = pgTable('documentos_contenido', {
     .references(() => documentos.id, { onDelete: 'cascade' }),
   contenido: bytea('contenido').notNull(),
 });
+
+// ─── Maestros ────────────────────────────────────────────────────────────────
+
+export const tipoCuentaEnum = pgEnum('tipo_cuenta', TIPOS_CUENTA);
+export const tipoProductoEnum = pgEnum('tipo_producto', TIPOS_PRODUCTO);
+
+/** Plan de cuentas de cada empresa. Solo las cuentas imputables reciben movimientos. */
+export const cuentas = pgTable(
+  'cuentas',
+  {
+    id: serial('id').primaryKey(),
+    empresaId: integer('empresa_id')
+      .notNull()
+      .references(() => empresas.id, { onDelete: 'cascade' }),
+    codigo: varchar('codigo', { length: 30 }).notNull(),
+    nombre: varchar('nombre', { length: 150 }).notNull(),
+    tipo: tipoCuentaEnum('tipo').notNull(),
+    imputable: boolean('imputable').notNull().default(true),
+    activa: boolean('activa').notNull().default(true),
+    creadaEn: timestamp('creada_en', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('cuentas_empresa_codigo_uq').on(t.empresaId, t.codigo)],
+);
+
+/**
+ * Clientes y proveedores en una sola tabla: la misma empresa puede ser las dos cosas.
+ * El RUT no se repite dentro de una empresa.
+ */
+export const terceros = pgTable(
+  'terceros',
+  {
+    id: serial('id').primaryKey(),
+    empresaId: integer('empresa_id')
+      .notNull()
+      .references(() => empresas.id, { onDelete: 'cascade' }),
+    rut: varchar('rut', { length: 12 }).notNull(),
+    razonSocial: varchar('razon_social', { length: 200 }).notNull(),
+    giro: varchar('giro', { length: 200 }),
+    direccion: varchar('direccion', { length: 200 }),
+    comuna: varchar('comuna', { length: 100 }),
+    ciudad: varchar('ciudad', { length: 100 }),
+    email: varchar('email', { length: 200 }),
+    telefono: varchar('telefono', { length: 30 }),
+    esCliente: boolean('es_cliente').notNull().default(false),
+    esProveedor: boolean('es_proveedor').notNull().default(false),
+    /** Días de plazo para pagar (0 es al contado). */
+    plazoPagoDias: integer('plazo_pago_dias').notNull().default(0),
+    activo: boolean('activo').notNull().default(true),
+    creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('terceros_empresa_rut_uq').on(t.empresaId, t.rut)],
+);
+
+/** Productos y servicios que la empresa vende o compra. Precio neto en pesos enteros. */
+export const productos = pgTable(
+  'productos',
+  {
+    id: serial('id').primaryKey(),
+    empresaId: integer('empresa_id')
+      .notNull()
+      .references(() => empresas.id, { onDelete: 'cascade' }),
+    codigo: varchar('codigo', { length: 40 }).notNull(),
+    nombre: varchar('nombre', { length: 200 }).notNull(),
+    tipo: tipoProductoEnum('tipo').notNull().default('producto'),
+    unidad: varchar('unidad', { length: 20 }).notNull().default('UN'),
+    precioNeto: bigint('precio_neto', { mode: 'number' }).notNull().default(0),
+    /** Exento de IVA (por ejemplo algunos servicios). */
+    exento: boolean('exento').notNull().default(false),
+    activo: boolean('activo').notNull().default(true),
+    creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('productos_empresa_codigo_uq').on(t.empresaId, t.codigo)],
+);

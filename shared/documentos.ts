@@ -10,6 +10,7 @@ export const CATEGORIAS_DOCUMENTO = [
   'factura',
   'boleta',
   'certificado',
+  'contabilidad',
   'otro',
 ] as const;
 export type CategoriaDocumento = (typeof CATEGORIAS_DOCUMENTO)[number];
@@ -21,6 +22,7 @@ export const NOMBRE_CATEGORIA: Record<CategoriaDocumento, string> = {
   factura: 'Factura',
   boleta: 'Boleta',
   certificado: 'Certificado',
+  contabilidad: 'Contabilidad',
   otro: 'Otro',
 };
 

@@ -2,23 +2,24 @@
 
 ERP web para pymes chilenas: contabilidad, recursos humanos, ventas, compras e inventario, con documentos reales que se suben y se descargan.
 
-Se construye por etapas. Esta rama contiene la **etapa 0 (base)**.
+Se construye por etapas, en el orden del informe de investigación. Esta rama contiene la **etapa 1 (maestros)** sobre la etapa 0.
 
 ## Plan por etapas
 
 | Etapa | Qué incluye | Estado |
 | --- | --- | --- |
 | 0. Base | Acceso con roles, varias empresas, datos de la empresa, usuarios, documentos (subir y descargar), RUT, IVA, auditoría | Lista |
-| 1. Maestros | Clientes, proveedores, productos y bodegas | Pendiente |
-| 2. RR.HH. | Ficha del trabajador, contratos (PDF generado y versión firmada subida), documentos por trabajador, vacaciones | Pendiente |
-| 3. Contabilidad | Plan de cuentas, asientos manuales, libro diario, mayor y balance; importar plan de cuentas y asientos desde Excel y exportar libros a Excel (.xlsx) | Pendiente |
-| 4. Ventas | Cotización, factura, boleta y nota de crédito internas, con PDF y asiento automático | Pendiente |
-| 5. Compras e inventario | Facturas de proveedores, cuentas por pagar, stock por bodega, costo promedio | Pendiente |
-| 6. Remuneraciones | Parámetros del mes (UF, UTM, AFP, salud, impuesto único), liquidación en PDF, centralización contable | Pendiente |
-| 7. Previred, LRE y reportes | Archivo Previred, Libro de Remuneraciones Electrónico, reportes exportables a Excel | Pendiente |
-| 8. Facturación electrónica | Emisión de DTE a través de un proveedor autorizado por el SII, en ambiente de pruebas | Pendiente |
+| 1. Maestros | Plan de cuentas (importar y exportar Excel, plan base), clientes, proveedores, productos y servicios, todos con importación y exportación a Excel | Lista |
+| 2. Ventas | Cotización, factura, boleta y nota de crédito internas, con PDF | Pendiente |
+| 3. Inventario | Bodegas, stock por bodega, movimientos, costo promedio | Pendiente |
+| 4. Compras | Facturas de proveedores y cuentas por pagar | Pendiente |
+| 5. Contabilidad | Asientos manuales y automáticos, asientos desde Excel, libro diario, mayor y balance de 8 columnas exportables a Excel | Pendiente |
+| 6. Reportes | Libros de compra y venta, cuentas por cobrar y pagar, exportables a Excel | Pendiente |
+| 7. RR.HH. | Ficha del trabajador, contratos (PDF generado y versión firmada subida), documentos por trabajador, vacaciones, portal del trabajador | Pendiente |
+| 8. Remuneraciones | Liquidación en PDF, Previred, Libro de Remuneraciones Electrónico, finiquitos, centralización contable | Pendiente |
+| 9. Facturación electrónica | Emisión de DTE a través de un proveedor autorizado por el SII, en ambiente de pruebas | Pendiente |
 
-Las remuneraciones van después de la ficha del trabajador porque sus reglas cambian seguido (la reforma previsional de agosto de 2026 agregó cotizaciones del empleador y un campo nuevo en Previred).
+Las remuneraciones van al final porque sus reglas cambian seguido (la reforma previsional de agosto de 2026 agregó cotizaciones del empleador y un campo nuevo en Previred).
 
 ## Tecnologías
 
@@ -78,7 +79,7 @@ npm start
 npm test
 ```
 
-Las pruebas de RUT, IVA, formatos y documentos corren siempre. Las de la API necesitan una base PostgreSQL **vacía y solo para pruebas**, porque la borran entera:
+Las pruebas de RUT, IVA, formatos, documentos y lectura de Excel corren siempre. Las de la API necesitan una base PostgreSQL **vacía y solo para pruebas**, porque la borran entera:
 
 ```bash
 TEST_DATABASE_URL=postgres://usuario:clave@localhost:5432/erp_test npm test
@@ -99,6 +100,14 @@ TEST_DATABASE_URL=postgres://usuario:clave@localhost:5432/erp_test npm test
 5. **Documentos emitidos no se editan ni se borran:** se corrigen con nota de crédito.
 6. **Auditoría:** las acciones importantes quedan registradas en la tabla `auditoria`.
 
+## Maestros y Excel
+
+- **Plan de cuentas:** se carga desde Excel (columnas Código, Nombre, Tipo, Imputable, Activa) o se parte con un plan base para pymes. Lo ven todos los roles; lo cambian administración y contabilidad.
+- **Clientes y proveedores:** una sola ficha por RUT; una empresa puede ser cliente y proveedor a la vez.
+- **Productos y servicios:** código, unidad, precio neto en pesos y si es exento de IVA.
+- Cada lista tiene **plantilla**, **importar** y **exportar** en `.xlsx`. La importación primero revisa el archivo y muestra los errores por fila; recién al confirmar guarda, todo o nada. Si el código o RUT ya existe, se actualiza solo con las columnas que trae el Excel.
+- Los encabezados se reconocen sin importar tildes ni mayúsculas, y con nombres comunes (por ejemplo "Cód." o "Descripción").
+
 ## Documentos
 
 - Formatos: PDF, PNG, JPG, Word (.docx), Excel (.xlsx), CSV, XML y texto, hasta 10 MB.
@@ -116,8 +125,8 @@ server/            API (Express)
   db/              Esquema y migraciones
   middleware/      Sesión, empresa activa y roles
   routes/          Rutas de la API
-  services/        Sesión, auditoría y documentos
-shared/            Código común: RUT, IVA, formatos, validaciones
+  services/        Sesión, auditoría, documentos y Excel
+shared/            Código común: RUT, IVA, formatos, validaciones, plan de cuentas
 drizzle/           Migraciones SQL generadas
 tests/             Pruebas
 ```

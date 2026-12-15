@@ -5,6 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
+import { comoBuffer, prepararApp } from './ayuda.ts';
 
 const URL_PRUEBAS = process.env.TEST_DATABASE_URL;
 
@@ -13,22 +14,7 @@ describe.skipIf(!URL_PRUEBAS)('API', () => {
   let cerrarDb: () => Promise<void>;
 
   beforeAll(async () => {
-    process.env.DATABASE_URL = URL_PRUEBAS;
-    process.env.JWT_SECRET = 'secreto-solo-para-pruebas-0123456789';
-    const { env } = await import('../server/env.ts');
-    env.DATABASE_URL = URL_PRUEBAS!;
-    env.JWT_SECRET = process.env.JWT_SECRET;
-    const dbModulo = await import('../server/db/index.ts');
-    cerrarDb = dbModulo.cerrarDb;
-    const { sql } = await import('drizzle-orm');
-    const db = dbModulo.obtenerDb();
-    await db.execute(sql`drop schema if exists public cascade`);
-    await db.execute(sql`drop schema if exists drizzle cascade`);
-    await db.execute(sql`create schema public`);
-    const { aplicarMigraciones } = await import('../server/db/migrate.ts');
-    await aplicarMigraciones();
-    const { crearApp } = await import('../server/app.ts');
-    app = crearApp({ intentosLogin: 1000 });
+    ({ app, cerrarDb } = await prepararApp(URL_PRUEBAS!));
   });
 
   afterAll(async () => {
@@ -147,11 +133,7 @@ describe.skipIf(!URL_PRUEBAS)('API', () => {
     expect(res.body).toMatchObject({ nombre: 'contrato-señora-pérez.pdf', categoria: 'contrato', subidoPor: 'Vendedora' });
     idDocumento = res.body.id;
 
-    const descarga = await ventas.get(`/api/documentos/${idDocumento}/descargar`).buffer(true).parse((r, cb) => {
-      const partes: Buffer[] = [];
-      r.on('data', (c: Buffer) => partes.push(c));
-      r.on('end', () => cb(null, Buffer.concat(partes)));
-    });
+    const descarga = await ventas.get(`/api/documentos/${idDocumento}/descargar`).buffer(true).parse(comoBuffer);
     expect(descarga.status).toBe(200);
     expect(descarga.headers['content-disposition']).toMatch(/^attachment/);
     expect(Buffer.compare(descarga.body as Buffer, pdf)).toBe(0);

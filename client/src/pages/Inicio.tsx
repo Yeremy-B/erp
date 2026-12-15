@@ -25,6 +25,32 @@ export function Inicio() {
           </Link>
         </div>
       </div>
+      <div className="tarjeta mt-4">
+        <p className="font-medium text-slate-900">Primeros pasos</p>
+        <p className="mt-1 text-sm text-slate-600">Carga los datos maestros; ventas, compras y contabilidad los usan.</p>
+        <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm">
+          <li>
+            <Link to="/maestros/plan-de-cuentas" className="text-sky-700 underline">
+              Plan de cuentas
+            </Link>{' '}
+            desde Excel o con el plan base
+          </li>
+          <li>
+            <Link to="/maestros/clientes" className="text-sky-700 underline">
+              Clientes
+            </Link>{' '}
+            y{' '}
+            <Link to="/maestros/proveedores" className="text-sky-700 underline">
+              proveedores
+            </Link>
+          </li>
+          <li>
+            <Link to="/maestros/productos" className="text-sky-700 underline">
+              Productos y servicios
+            </Link>
+          </li>
+        </ol>
+      </div>
     </div>
   );
 }
