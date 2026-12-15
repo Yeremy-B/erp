@@ -124,6 +124,12 @@ export function DetalleDocumento() {
               </Link>
             </p>
           )}
+          {doc.bodega && (
+            <p>
+              <span className="text-slate-600">{doc.tipo === 'nota_credito' ? 'Vuelve a' : 'Sale de'}: </span>
+              {doc.bodega.nombre}
+            </p>
+          )}
           {doc.motivo && (
             <p>
               <span className="text-slate-600">Motivo: </span>

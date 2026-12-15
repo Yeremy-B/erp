@@ -94,12 +94,26 @@ export function NuevoDocumento() {
   const [cliente, setCliente] = useState<Cliente | null>(null);
   const [origen, setOrigen] = useState<DocumentoCompleto | null>(null);
   const [motivo, setMotivo] = useState('');
+  const [bodegas, setBodegas] = useState<{ id: number; nombre: string; activa: boolean }[]>([]);
+  const [bodegaId, setBodegaId] = useState<number | null>(null);
+  const [reingresaStock, setReingresaStock] = useState(true);
   const [observaciones, setObservaciones] = useState('');
   const [lineas, setLineas] = useState<LineaEditable[]>([lineaVacia()]);
   const [cargandoOrigen, setCargandoOrigen] = useState(Boolean(desdeId));
   const [error, setError] = useState<{ campo?: string; mensaje: string } | null>(null);
   const [confirmando, setConfirmando] = useState(false);
   const [emitiendo, setEmitiendo] = useState(false);
+
+  useEffect(() => {
+    api
+      .get<{ id: number; nombre: string; activa: boolean }[]>('/inventario/bodegas')
+      .then((lista) => {
+        const activas = lista.filter((b) => b.activa);
+        setBodegas(activas);
+        setBodegaId((actual) => actual ?? activas[0]?.id ?? null);
+      })
+      .catch(() => setBodegas([]));
+  }, []);
 
   // Al convertir una cotización o hacer una nota de crédito, se parte del documento de origen.
   useEffect(() => {
@@ -209,6 +223,8 @@ export function NuevoDocumento() {
         fecha,
         terceroId: cliente?.id ?? null,
         referenciaId: origen?.id ?? null,
+        bodegaId: tipo === 'factura' || tipo === 'boleta' ? bodegaId : null,
+        reingresaStock,
         motivo: motivo.trim() || undefined,
         observaciones: observaciones.trim() || undefined,
         lineas: lineas.map((l) => ({
@@ -287,6 +303,19 @@ export function NuevoDocumento() {
           </div>
         </div>
 
+        {(tipo === 'factura' || tipo === 'boleta') && bodegas.length > 1 && lineas.some((l) => l.productoId) && (
+          <label className="flex flex-wrap items-center gap-3 text-sm">
+            <span className="font-medium text-slate-700">Sale de la bodega</span>
+            <select className="campo w-56" value={bodegaId ?? ''} disabled={confirmando} onChange={(e) => setBodegaId(Number(e.target.value))}>
+              {bodegas.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.nombre}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
         {tipo === 'nota_credito' && origen && (
           <div className="tarjeta space-y-3">
             <p className="text-sm text-slate-600">
@@ -305,6 +334,18 @@ export function NuevoDocumento() {
               />
               {error?.campo === 'motivo' && <span className="text-sm text-red-600">{error.mensaje}</span>}
             </label>
+            {origen.bodega && (
+              <label className="flex items-center gap-2 text-sm text-slate-700">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4"
+                  checked={reingresaStock}
+                  disabled={confirmando}
+                  onChange={(e) => setReingresaStock(e.target.checked)}
+                />
+                La mercadería vuelve a {origen.bodega.nombre} (desmárcalo si es solo una rebaja de precio)
+              </label>
+            )}
           </div>
         )}
 

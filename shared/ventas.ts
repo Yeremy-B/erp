@@ -128,6 +128,10 @@ export const documentoVentaSchema = z
     terceroId: z.number().int().positive().optional().nullable(),
     /** Para una nota de crédito: la factura o boleta que corrige. Para una factura: la cotización de origen. */
     referenciaId: z.number().int().positive().optional().nullable(),
+    /** Bodega de la que sale la mercadería. Si falta, la primera bodega activa. */
+    bodegaId: z.number().int().positive().optional().nullable(),
+    /** Nota de crédito: si la mercadería vuelve a bodega. */
+    reingresaStock: z.boolean().default(true),
     motivo: textoOpcional(200),
     observaciones: textoOpcional(1000),
     lineas: z.array(lineaVentaSchema).min(1, 'Agrega al menos una línea').max(LINEAS_MAXIMAS),

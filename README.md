@@ -11,7 +11,7 @@ Se construye por etapas, en el orden del informe de investigación. Esta rama co
 | 0. Base | Acceso con roles, varias empresas, datos de la empresa, usuarios, documentos (subir y descargar), RUT, IVA, auditoría | Lista |
 | 1. Maestros | Plan de cuentas (importar y exportar Excel, plan base), clientes, proveedores, productos y servicios, todos con importación y exportación a Excel | Lista |
 | 2. Ventas | Cotización, factura, boleta y nota de crédito internas, con PDF y listado a Excel | Lista |
-| 3. Inventario | Bodegas, stock por bodega, movimientos, costo promedio | Pendiente |
+| 3. Inventario | Bodegas, stock por bodega, inventario inicial desde Excel, ajustes y traspasos, kardex, costo promedio | Lista |
 | 4. Compras | Facturas de proveedores y cuentas por pagar | Pendiente |
 | 5. Contabilidad | Asientos manuales y automáticos, asientos desde Excel, libro diario, mayor y balance de 8 columnas exportables a Excel | Pendiente |
 | 6. Reportes | Libros de compra y venta, cuentas por cobrar y pagar, exportables a Excel | Pendiente |
@@ -117,7 +117,17 @@ TEST_DATABASE_URL=postgres://usuario:clave@localhost:5432/erp_test npm test
 - **Notas de crédito:** corrigen una factura o boleta del mismo cliente y no pueden superar lo que queda por corregir. Las facturas y boletas no se anulan ni se editan.
 - **Vencimiento:** la factura vence según el plazo de pago del cliente.
 - **Permisos:** todos ven las ventas; emiten administración y ventas; contabilidad puede emitir notas de crédito.
+- **Stock:** las facturas y boletas descuentan de la bodega elegida los productos (no los servicios ni las líneas libres). Si no hay stock suficiente, el documento no se emite. La nota de crédito devuelve la mercadería a la misma bodega, salvo que sea solo una rebaja de precio.
 - **Descargas:** PDF de cada documento y listado a Excel con filtros, con las notas de crédito en negativo para que la suma dé la venta real.
+
+## Inventario
+
+- **Bodegas:** la empresa parte con una bodega principal; administración puede crear más. Una bodega con stock no se desactiva.
+- **Stock por bodega** y **costo promedio ponderado** por producto: cada entrada recalcula el promedio; las salidas, ventas y traspasos salen a ese costo.
+- **Inventario inicial desde Excel** (Bodega, Código, Cantidad, Costo unitario): se revisa antes de guardar y se carga una vez por producto y bodega. Las cantidades aceptan decimales a la chilena ("1,5"); "1.234" se lee como mil doscientos treinta y cuatro.
+- **Movimientos a mano:** entrada (con costo, o al promedio si se deja vacío), salida con motivo obligatorio (merma, consumo) y traspaso entre bodegas. No se puede sacar más de lo que hay.
+- **Kardex** de cada producto con el saldo después de cada movimiento, y **existencias a Excel** con su valor.
+- Los movimientos no se editan ni se borran: se corrigen con otro movimiento.
 
 ## Documentos
 

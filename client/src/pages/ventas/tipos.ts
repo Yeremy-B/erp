@@ -55,6 +55,7 @@ export interface DocumentoCompleto extends DocumentoResumen {
   referencia: Vinculado | null;
   derivados: Vinculado[];
   saldo: number;
+  bodega: { id: number; codigo: string; nombre: string } | null;
 }
 
 /** Quién puede emitir cada documento. Contabilidad solo emite notas de crédito. */

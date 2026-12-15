@@ -1,8 +1,18 @@
 import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { Db } from '../db/index.ts';
-import { documentosVenta, documentoVentaLineas, empresas, productos, terceros } from '../db/schema.ts';
+import { bodegas, documentosVenta, documentoVentaLineas, empresas, productos, terceros } from '../db/schema.ts';
 import { registrarAuditoria } from './auditoria.ts';
-import { formatearPesos, sumarDias } from '../../shared/formato.ts';
+import {
+  aplicarMovimientos,
+  bloquearInventario,
+  bodegaPorDefecto,
+  pendienteDeDevolver,
+  productosConStock,
+  validarBodega,
+  type ItemMovimiento,
+} from './inventario.ts';
+import { aMilesimas } from '../../shared/inventario.ts';
+import { formatearCantidad, formatearPesos, sumarDias } from '../../shared/formato.ts';
 import {
   ACEPTAN_NOTA_CREDITO,
   NOMBRE_DOCUMENTO_VENTA,
@@ -13,16 +23,8 @@ import {
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
-/** Error de una regla del negocio, con el código HTTP y el campo al que se refiere. */
-export class ErrorNegocio extends Error {
-  constructor(
-    message: string,
-    public estado = 400,
-    public campo?: string,
-  ) {
-    super(message);
-  }
-}
+import { ErrorNegocio } from './errores.ts';
+export { ErrorNegocio };
 
 /** Días que dura una cotización. */
 export const VALIDEZ_COTIZACION_DIAS = 30;
@@ -137,6 +139,52 @@ export async function emitirDocumentoVenta(
     }
   }
 
+  // Inventario: las facturas y boletas sacan de bodega los productos que llevan stock, y una
+  // nota de crédito los devuelve a la misma bodega si la mercadería vuelve. Las líneas libres
+  // (sin producto) y los servicios no mueven stock. Las cotizaciones tampoco.
+  const itemsStock: Omit<ItemMovimiento, 'documentoVentaId'>[] = [];
+  let bodegaId: number | null = null;
+  const vende = datos.tipo === 'factura' || datos.tipo === 'boleta';
+  const devuelve = datos.tipo === 'nota_credito' && datos.reingresaStock !== false;
+  if (vende || devuelve) {
+    const conStock = await productosConStock(tx, empresaId, idsProducto);
+    const lineasStock = datos.lineas.filter((l) => l.productoId && conStock.get(l.productoId)?.tipo === 'producto');
+    if (vende && lineasStock.length) {
+      await bloquearInventario(tx, empresaId);
+      bodegaId = datos.bodegaId ? (await validarBodega(tx, empresaId, datos.bodegaId)).id : await bodegaPorDefecto(tx, empresaId);
+      for (const l of lineasStock) {
+        itemsStock.push({ tipo: 'venta', bodegaId, productoId: l.productoId!, milesimas: -aMilesimas(l.cantidad) });
+      }
+    }
+    if (devuelve && referencia?.bodegaId && lineasStock.length) {
+      await bloquearInventario(tx, empresaId);
+      bodegaId = referencia.bodegaId;
+      const notas = await tx
+        .select({ id: documentosVenta.id })
+        .from(documentosVenta)
+        .where(and(eq(documentosVenta.referenciaId, referencia.id), eq(documentosVenta.tipo, 'nota_credito'), eq(documentosVenta.estado, 'emitido')));
+      const pendiente = await pendienteDeDevolver(tx, referencia.id, notas.map((n) => n.id));
+      // Se agrupa por producto, por si viene en dos líneas.
+      const porProducto = new Map<number, number>();
+      for (const l of lineasStock) porProducto.set(l.productoId!, (porProducto.get(l.productoId!) ?? 0) + aMilesimas(l.cantidad));
+      for (const [productoId, mil] of porProducto) {
+        const p = pendiente.get(productoId);
+        // Solo vuelve lo que salió de bodega con el documento original.
+        if (!p || p.pendienteMil <= 0) continue;
+        if (mil > p.pendienteMil) {
+          const producto = conStock.get(productoId)!;
+          throw new ErrorNegocio(
+            `De ${producto.codigo} quedan ${formatearCantidad(p.pendienteMil / 1000)} por devolver. Corrige la cantidad o desmarca la devolución a bodega.`,
+            409,
+            'lineas',
+          );
+        }
+        const costoTotal = mil === p.pendienteMil ? p.pendienteCosto : Math.round((p.pendienteCosto * mil) / p.pendienteMil);
+        itemsStock.push({ tipo: 'devolucion_venta', bodegaId, productoId, milesimas: mil, costoTotal });
+      }
+    }
+  }
+
   const [ultimo] = await tx
     .select({ folio: sql<number>`coalesce(max(${documentosVenta.folio}), 0)` })
     .from(documentosVenta)
@@ -167,6 +215,7 @@ export async function emitirDocumentoVenta(
       clienteCiudad: cliente?.ciudad ?? null,
       ...totales,
       referenciaId: referencia?.id ?? null,
+      bodegaId,
       motivo: datos.motivo,
       observaciones: datos.observaciones,
       creadoPor: usuarioId,
@@ -189,6 +238,16 @@ export async function emitirDocumentoVenta(
       monto: netoDeLinea(l),
     })),
   );
+
+  if (itemsStock.length) {
+    await aplicarMovimientos(
+      tx,
+      empresaId,
+      usuarioId,
+      datos.fecha,
+      itemsStock.map((i) => ({ ...i, documentoVentaId: doc.id, nota: `${NOMBRE_DOCUMENTO_VENTA[datos.tipo]} N° ${folio}` })),
+    );
+  }
 
   await registrarAuditoria(
     {
@@ -217,6 +276,9 @@ export async function obtenerDocumentoVenta(db: Db, empresaId: number, id: numbe
     .where(eq(documentoVentaLineas.documentoId, id))
     .orderBy(documentoVentaLineas.orden);
   const [empresa] = await db.select().from(empresas).where(eq(empresas.id, empresaId));
+  const bodega = doc.bodegaId
+    ? ((await db.select({ id: bodegas.id, codigo: bodegas.codigo, nombre: bodegas.nombre }).from(bodegas).where(eq(bodegas.id, doc.bodegaId)))[0] ?? null)
+    : null;
   const referencia = doc.referenciaId
     ? (
         await db
@@ -237,6 +299,7 @@ export async function obtenerDocumentoVenta(db: Db, empresaId: number, id: numbe
     nombreTipo: NOMBRE_DOCUMENTO_VENTA[doc.tipo],
     lineas,
     empresa: empresa!,
+    bodega,
     referencia: referencia ?? null,
     derivados,
     /** Total menos las notas de crédito emitidas. */

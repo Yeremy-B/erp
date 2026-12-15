@@ -21,6 +21,7 @@ import { ROLES } from '../../shared/roles.ts';
 import { TIPOS_CUENTA } from '../../shared/contabilidad.ts';
 import { TIPOS_PRODUCTO } from '../../shared/maestros.ts';
 import { ESTADOS_DOCUMENTO_VENTA, TIPOS_DOCUMENTO_VENTA } from '../../shared/ventas.ts';
+import { TIPOS_MOVIMIENTO } from '../../shared/inventario.ts';
 
 /**
  * Regla para todos los módulos que vienen: cada tabla de negocio lleva empresa_id,
@@ -241,6 +242,8 @@ export const documentosVenta = pgTable(
     iva: bigint('iva', { mode: 'number' }).notNull(),
     total: bigint('total', { mode: 'number' }).notNull(),
     referenciaId: integer('referencia_id').references((): AnyPgColumn => documentosVenta.id, { onDelete: 'restrict' }),
+    /** Bodega de la que sale (o a la que vuelve) la mercadería del documento. */
+    bodegaId: integer('bodega_id').references((): AnyPgColumn => bodegas.id, { onDelete: 'restrict' }),
     motivo: varchar('motivo', { length: 200 }),
     observaciones: varchar('observaciones', { length: 1000 }),
     creadoPor: integer('creado_por').references(() => usuarios.id, { onDelete: 'set null' }),
@@ -276,4 +279,92 @@ export const documentoVentaLineas = pgTable(
     monto: bigint('monto', { mode: 'number' }).notNull(),
   },
   (t) => [index('documento_venta_lineas_documento_idx').on(t.documentoId)],
+);
+
+// ─── Inventario ──────────────────────────────────────────────────────────────
+
+export const bodegas = pgTable(
+  'bodegas',
+  {
+    id: serial('id').primaryKey(),
+    empresaId: integer('empresa_id')
+      .notNull()
+      .references(() => empresas.id, { onDelete: 'cascade' }),
+    codigo: varchar('codigo', { length: 20 }).notNull(),
+    nombre: varchar('nombre', { length: 120 }).notNull(),
+    direccion: varchar('direccion', { length: 200 }),
+    activa: boolean('activa').notNull().default(true),
+    creadaEn: timestamp('creada_en', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('bodegas_empresa_codigo_uq').on(t.empresaId, t.codigo)],
+);
+
+/** Cantidad de cada producto en cada bodega. Se actualiza junto con cada movimiento. */
+export const existencias = pgTable(
+  'existencias',
+  {
+    empresaId: integer('empresa_id')
+      .notNull()
+      .references(() => empresas.id, { onDelete: 'cascade' }),
+    bodegaId: integer('bodega_id')
+      .notNull()
+      .references(() => bodegas.id, { onDelete: 'restrict' }),
+    productoId: integer('producto_id')
+      .notNull()
+      .references(() => productos.id, { onDelete: 'restrict' }),
+    cantidad: numeric('cantidad', { precision: 14, scale: 3, mode: 'number' }).notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.bodegaId, t.productoId] }), index('existencias_empresa_idx').on(t.empresaId, t.productoId)],
+);
+
+/**
+ * Valorización de cada producto, sumando todas sus bodegas. El costo promedio ponderado
+ * es valor / cantidad: cambia con cada entrada y no con las salidas.
+ */
+export const costosProducto = pgTable('costos_producto', {
+  productoId: integer('producto_id')
+    .primaryKey()
+    .references(() => productos.id, { onDelete: 'restrict' }),
+  empresaId: integer('empresa_id')
+    .notNull()
+    .references(() => empresas.id, { onDelete: 'cascade' }),
+  cantidad: numeric('cantidad', { precision: 14, scale: 3, mode: 'number' }).notNull().default(0),
+  /** Valor total en pesos de las existencias del producto. */
+  valor: bigint('valor', { mode: 'number' }).notNull().default(0),
+});
+
+export const tipoMovimientoEnum = pgEnum('tipo_movimiento', TIPOS_MOVIMIENTO);
+
+/**
+ * Cada entrada o salida de mercadería. Cantidad y costo van con signo: positivos al entrar,
+ * negativos al salir. Un movimiento no se edita ni se borra; se corrige con otro.
+ */
+export const movimientosInventario = pgTable(
+  'movimientos_inventario',
+  {
+    id: serial('id').primaryKey(),
+    empresaId: integer('empresa_id')
+      .notNull()
+      .references(() => empresas.id, { onDelete: 'cascade' }),
+    fecha: date('fecha', { mode: 'string' }).notNull(),
+    tipo: tipoMovimientoEnum('tipo').notNull(),
+    bodegaId: integer('bodega_id')
+      .notNull()
+      .references(() => bodegas.id, { onDelete: 'restrict' }),
+    productoId: integer('producto_id')
+      .notNull()
+      .references(() => productos.id, { onDelete: 'restrict' }),
+    cantidad: numeric('cantidad', { precision: 14, scale: 3, mode: 'number' }).notNull(),
+    /** Valor en pesos del movimiento, con el mismo signo que la cantidad. */
+    costo: bigint('costo', { mode: 'number' }).notNull(),
+    documentoVentaId: integer('documento_venta_id').references(() => documentosVenta.id, { onDelete: 'restrict' }),
+    nota: varchar('nota', { length: 200 }),
+    creadoPor: integer('creado_por').references(() => usuarios.id, { onDelete: 'set null' }),
+    creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('movimientos_producto_idx').on(t.empresaId, t.productoId, t.fecha),
+    index('movimientos_bodega_idx').on(t.empresaId, t.bodegaId, t.fecha),
+    index('movimientos_documento_venta_idx').on(t.documentoVentaId),
+  ],
 );

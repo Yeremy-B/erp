@@ -79,3 +79,25 @@ export function ubicarColumnas<C extends string>(
   }
   return { columnas, faltan };
 }
+
+/**
+ * Cantidad positiva con hasta 3 decimales. Acepta número o texto chileno ("1.234,5" o "1,5").
+ * Devuelve null si no se entiende, es cero o negativa, o trae más decimales.
+ */
+export function parsearCantidad(valor: unknown): number | null {
+  let n: number;
+  if (typeof valor === 'number') {
+    n = valor;
+  } else if (typeof valor === 'string') {
+    const limpio = valor.replace(/\s/g, '');
+    if (!/^\d{1,3}(\.\d{3})*(,\d+)?$|^\d+([.,]\d+)?$/.test(limpio)) return null;
+    // Con coma decimal, los puntos son de miles. Sin coma, un punto es decimal.
+    n = limpio.includes(',') ? Number(limpio.replace(/\./g, '').replace(',', '.')) : Number(limpio);
+    if (/^\d{1,3}(\.\d{3})+$/.test(limpio)) n = Number(limpio.replace(/\./g, ''));
+  } else {
+    return null;
+  }
+  if (!Number.isFinite(n) || n <= 0) return null;
+  const mil = Math.round(n * 1000);
+  return Math.abs(mil - n * 1000) < 1e-6 ? mil / 1000 : null;
+}

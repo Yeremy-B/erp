@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { api, ErrorApi, mensajeDeError } from '../api.ts';
 import { Aviso } from './ui.tsx';
 
-interface Resultado {
+export interface Resultado {
   nuevas: number;
   actualizadas: number;
   sinCambios: number;
@@ -21,6 +21,7 @@ export function ImportarExcel({
   consulta = '',
   descripcion,
   alTerminar,
+  textos,
 }: {
   /** Por ejemplo "/cuentas/importar". */
   ruta: string;
@@ -30,6 +31,8 @@ export function ImportarExcel({
   consulta?: string;
   descripcion: string;
   alTerminar: () => void;
+  /** Mensajes propios, para importaciones que no crean ni actualizan fichas. */
+  textos?: { resumen: (r: Resultado) => string; listo: (r: Resultado) => string };
 }) {
   const [archivo, setArchivo] = useState<File | null>(null);
   const [resultado, setResultado] = useState<Resultado | null>(null);
@@ -48,7 +51,7 @@ export function ImportarExcel({
     try {
       const r = await api.post<Resultado>(`${ruta}?modo=${modo}${extra}`, datos);
       if (modo === 'guardar') {
-        setListo(`Listo: ${r.nuevas} nuevos y ${r.actualizadas} actualizados.`);
+        setListo(textos ? textos.listo(r) : `Listo: ${r.nuevas} nuevos y ${r.actualizadas} actualizados.`);
         setResultado(null);
         setArchivo(null);
         if (entrada.current) entrada.current.value = '';
@@ -99,10 +102,14 @@ export function ImportarExcel({
 
       {resultado && (
         <div className="space-y-3">
-          <p className="text-sm text-slate-700">
-            {resultado.filas} filas leídas: <strong>{resultado.nuevas}</strong> nuevas,{' '}
-            <strong>{resultado.actualizadas}</strong> con cambios y {resultado.sinCambios} iguales.
-          </p>
+          {textos ? (
+            <p className="text-sm text-slate-700">{textos.resumen(resultado)}</p>
+          ) : (
+            <p className="text-sm text-slate-700">
+              {resultado.filas} filas leídas: <strong>{resultado.nuevas}</strong> nuevas,{' '}
+              <strong>{resultado.actualizadas}</strong> con cambios y {resultado.sinCambios} iguales.
+            </p>
+          )}
           {resultado.errores.length > 0 ? (
             <>
               <Aviso>Corrige estas filas en el Excel y vuelve a subirlo. No se guardó nada.</Aviso>

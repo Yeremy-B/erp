@@ -86,6 +86,28 @@ describe.skipIf(!URL_PRUEBAS)('Ventas en la API', () => {
   });
 
   it('emite una factura con folio, totales, vencimiento y copia del cliente', async () => {
+    const factura = {
+      tipo: 'factura',
+      fecha: '2026-12-01',
+      terceroId: clienteId,
+      lineas: [
+        { productoId, codigo: 'P-1', descripcion: 'Producto uno', cantidad: 2, unidad: 'UN', precioUnitario: 10000, descuento: 1000 },
+        { descripcion: 'Flete exento', cantidad: 1, unidad: 'UN', precioUnitario: 5000, exento: true },
+      ],
+    };
+    // Sin stock del producto no se puede facturar.
+    const sinStock = await vendedor.post('/api/ventas').send(factura);
+    expect(sinStock.status).toBe(409);
+    expect(sinStock.body.error).toMatch(/No hay stock suficiente de P-1/);
+    const bodegas = (await vendedor.get('/api/inventario/bodegas')).body as { id: number }[];
+    const entrada = await vendedor.post('/api/inventario/movimientos').send({
+      tipo: 'entrada',
+      fecha: '2026-11-30',
+      bodegaId: bodegas[0]!.id,
+      lineas: [{ productoId, cantidad: 10, costoUnitario: 6000 }],
+    });
+    expect(entrada.status).toBe(201);
+
     const res = await vendedor.post('/api/ventas').send({
       tipo: 'factura',
       fecha: '2026-12-01',
