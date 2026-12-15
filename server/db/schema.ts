@@ -34,6 +34,7 @@ import {
   type SistemaSalud,
   type TipoCuentaBanco,
 } from '../../shared/rrhh.ts';
+import { ESTADOS_LIQUIDACION, type Calculo, type Parametros } from '../../shared/remuneraciones.ts';
 
 /**
  * Regla para todos los módulos que vienen: cada tabla de negocio lleva empresa_id,
@@ -581,6 +582,12 @@ export const configuracionContable = pgTable('configuracion_contable', {
   costoVentas: cuentaIntegracion('cuenta_costo_ventas'),
   banco: cuentaIntegracion('cuenta_banco'),
   caja: cuentaIntegracion('cuenta_caja'),
+  remuneraciones: cuentaIntegracion('cuenta_remuneraciones'),
+  leyesSociales: cuentaIntegracion('cuenta_leyes_sociales'),
+  remuneracionesPorPagar: cuentaIntegracion('cuenta_remuneraciones_por_pagar'),
+  leyesSocialesPorPagar: cuentaIntegracion('cuenta_leyes_sociales_por_pagar'),
+  impuestoUnico: cuentaIntegracion('cuenta_impuesto_unico'),
+  anticiposRemuneraciones: cuentaIntegracion('cuenta_anticipos_remuneraciones'),
   actualizadoEn: timestamp('actualizado_en', { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -627,6 +634,10 @@ export const trabajadores = pgTable(
     numeroCuentaBanco: varchar('numero_cuenta_banco', { length: 30 }),
     contactoEmergencia: varchar('contacto_emergencia', { length: 120 }),
     telefonoEmergencia: varchar('telefono_emergencia', { length: 30 }),
+    /** Cargas familiares reconocidas, para la asignación familiar. */
+    cargasFamiliares: integer('cargas_familiares').notNull().default(0),
+    /** Valor del plan de isapre pactado, en UF; lo que pase del 7 % se descuenta como adicional. */
+    planIsapreUf: numeric('plan_isapre_uf', { precision: 8, scale: 4, mode: 'number' }),
     /**
      * Días de vacaciones que se suman (o restan) a lo devengado: saldo que traía al empezar a
      * usar el sistema, feriado progresivo acreditado, etc.
@@ -704,4 +715,73 @@ export const vacaciones = pgTable(
     resueltaEn: timestamp('resuelta_en', { withTimezone: true }),
   },
   (t) => [index('vacaciones_trabajador_idx').on(t.empresaId, t.trabajadorId, t.desde)],
+);
+
+// ─── Remuneraciones ──────────────────────────────────────────────────────────
+
+/** Parámetros legales de cada mes (UF, UTM, topes, tasas), revisados contra Previred. */
+export const parametrosRemuneracion = pgTable(
+  'parametros_remuneracion',
+  {
+    empresaId: integer('empresa_id')
+      .notNull()
+      .references(() => empresas.id, { onDelete: 'cascade' }),
+    periodo: varchar('periodo', { length: 7 }).notNull(),
+    valores: jsonb('valores').$type<Parametros>().notNull(),
+    actualizadoPor: integer('actualizado_por').references(() => usuarios.id, { onDelete: 'set null' }),
+    actualizadoEn: timestamp('actualizado_en', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.empresaId, t.periodo] })],
+);
+
+export const estadoLiquidacionEnum = pgEnum('estado_liquidacion', ESTADOS_LIQUIDACION);
+
+/**
+ * Liquidaciones de sueldo. Guardan lo que se ingresó (días, horas extra, bonos, descuentos) y el
+ * cálculo completo con los parámetros usados; al emitirse quedan fijas y su PDF pasa a los
+ * documentos del trabajador.
+ */
+export const liquidaciones = pgTable(
+  'liquidaciones',
+  {
+    id: serial('id').primaryKey(),
+    empresaId: integer('empresa_id')
+      .notNull()
+      .references(() => empresas.id, { onDelete: 'cascade' }),
+    trabajadorId: integer('trabajador_id')
+      .notNull()
+      .references(() => trabajadores.id, { onDelete: 'restrict' }),
+    contratoId: integer('contrato_id')
+      .notNull()
+      .references(() => contratos.id, { onDelete: 'restrict' }),
+    periodo: varchar('periodo', { length: 7 }).notNull(),
+    estado: estadoLiquidacionEnum('estado').notNull().default('borrador'),
+    diasTrabajados: integer('dias_trabajados').notNull(),
+    horasExtra: numeric('horas_extra', { precision: 6, scale: 2, mode: 'number' }).notNull().default(0),
+    bonos: jsonb('bonos').$type<{ nombre: string; monto: number; imponible: boolean }[]>().notNull().default([]),
+    descuentos: jsonb('descuentos').$type<{ nombre: string; monto: number }[]>().notNull().default([]),
+    parametros: jsonb('parametros').$type<Parametros>().notNull(),
+    calculo: jsonb('calculo').$type<Calculo>().notNull(),
+    // Totales sueltos, para el libro y la centralización.
+    totalImponible: bigint('total_imponible', { mode: 'number' }).notNull(),
+    totalHaberes: bigint('total_haberes', { mode: 'number' }).notNull(),
+    asignacionFamiliar: bigint('asignacion_familiar', { mode: 'number' }).notNull(),
+    cotizacionesTrabajador: bigint('cotizaciones_trabajador', { mode: 'number' }).notNull(),
+    impuesto: bigint('impuesto', { mode: 'number' }).notNull(),
+    otrosDescuentos: bigint('otros_descuentos', { mode: 'number' }).notNull(),
+    liquido: bigint('liquido', { mode: 'number' }).notNull(),
+    aportesEmpleador: bigint('aportes_empleador', { mode: 'number' }).notNull(),
+    documentoId: integer('documento_id').references(() => documentos.id, { onDelete: 'set null' }),
+    motivoAnulacion: varchar('motivo_anulacion', { length: 200 }),
+    creadoPor: integer('creado_por').references(() => usuarios.id, { onDelete: 'set null' }),
+    creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
+    emitidaPor: integer('emitida_por').references(() => usuarios.id, { onDelete: 'set null' }),
+    emitidaEn: timestamp('emitida_en', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('liquidaciones_trabajador_periodo_uq')
+      .on(t.empresaId, t.trabajadorId, t.periodo)
+      .where(sql`${t.estado} <> 'anulada'`),
+    index('liquidaciones_periodo_idx').on(t.empresaId, t.periodo),
+  ],
 );

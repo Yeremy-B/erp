@@ -78,6 +78,7 @@ export const PLAN_BASE: CuentaNueva[] = (
     ['1.1.06', 'IVA crédito fiscal', 'activo', true],
     ['1.1.07', 'PPM por recuperar', 'activo', true],
     ['1.1.08', 'Anticipo a proveedores', 'activo', true],
+    ['1.1.09', 'Anticipo de remuneraciones', 'activo', true],
     ['1.2', 'Activo fijo', 'activo', false],
     ['1.2.01', 'Muebles y útiles', 'activo', true],
     ['1.2.02', 'Equipos computacionales', 'activo', true],
@@ -209,7 +210,7 @@ export const anularAsientoSchema = z.object({
 // ─── Centralización ──────────────────────────────────────────────────────────
 
 /** Lo que se centraliza cada mes, con un asiento por cada uno. */
-export const TIPOS_CENTRALIZACION = ['ventas', 'cobros', 'compras', 'pagos', 'costo_ventas'] as const;
+export const TIPOS_CENTRALIZACION = ['ventas', 'cobros', 'compras', 'pagos', 'costo_ventas', 'remuneraciones'] as const;
 export type TipoCentralizacion = (typeof TIPOS_CENTRALIZACION)[number];
 export const NOMBRE_CENTRALIZACION: Record<TipoCentralizacion, string> = {
   ventas: 'Ventas',
@@ -217,6 +218,7 @@ export const NOMBRE_CENTRALIZACION: Record<TipoCentralizacion, string> = {
   compras: 'Compras',
   pagos: 'Pagos a proveedores',
   costo_ventas: 'Costo de ventas',
+  remuneraciones: 'Remuneraciones',
 };
 
 /** Mes contable "aaaa-mm". */
@@ -255,6 +257,12 @@ export const CUENTAS_INTEGRACION = [
   'costoVentas',
   'banco',
   'caja',
+  'remuneraciones',
+  'leyesSociales',
+  'remuneracionesPorPagar',
+  'leyesSocialesPorPagar',
+  'impuestoUnico',
+  'anticiposRemuneraciones',
 ] as const;
 export type CuentaIntegracion = (typeof CUENTAS_INTEGRACION)[number];
 
@@ -269,6 +277,12 @@ export const DATOS_CUENTA_INTEGRACION: Record<CuentaIntegracion, { nombre: strin
   costoVentas: { nombre: 'Costo de ventas', ayuda: 'Costo promedio de lo vendido', codigoBase: '4.1.01' },
   banco: { nombre: 'Banco', ayuda: 'Pagos y cobros por transferencia, cheque o tarjeta', codigoBase: '1.1.02' },
   caja: { nombre: 'Caja', ayuda: 'Pagos y cobros en efectivo, y las boletas', codigoBase: '1.1.01' },
+  remuneraciones: { nombre: 'Remuneraciones', ayuda: 'Gasto en sueldos, gratificaciones, bonos y asignaciones', codigoBase: '4.1.02' },
+  leyesSociales: { nombre: 'Leyes sociales', ayuda: 'Gasto en aportes del empleador: SIS, cesantía, reforma y mutual', codigoBase: '4.1.03' },
+  remuneracionesPorPagar: { nombre: 'Remuneraciones por pagar', ayuda: 'Líquido a pagar a los trabajadores', codigoBase: '2.1.03' },
+  leyesSocialesPorPagar: { nombre: 'Leyes sociales por pagar', ayuda: 'Cotizaciones a pagar en Previred, menos la asignación familiar', codigoBase: '2.1.04' },
+  impuestoUnico: { nombre: 'Impuesto único por pagar', ayuda: 'Impuesto retenido a los trabajadores', codigoBase: '2.1.05' },
+  anticiposRemuneraciones: { nombre: 'Anticipo de remuneraciones', ayuda: 'Anticipos y préstamos que se descuentan en la liquidación', codigoBase: '1.1.09' },
 };
 
 /** Qué cuentas necesita cada centralización. */
@@ -278,6 +292,7 @@ export const CUENTAS_POR_CENTRALIZACION: Record<TipoCentralizacion, CuentaIntegr
   compras: ['proveedores', 'mercaderias', 'gastos', 'ivaCredito'],
   pagos: ['proveedores', 'banco', 'caja'],
   costo_ventas: ['costoVentas', 'mercaderias'],
+  remuneraciones: ['remuneraciones', 'leyesSociales', 'remuneracionesPorPagar', 'leyesSocialesPorPagar', 'impuestoUnico', 'anticiposRemuneraciones'],
 };
 
 export const configuracionContableSchema = z.object(

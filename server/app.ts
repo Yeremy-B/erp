@@ -10,6 +10,7 @@ import { requireAuth, requireEmpresa, requireRol } from './middleware/auth.ts';
 import { ROLES_INTERNOS, ROLES_RRHH } from '../shared/roles.ts';
 import { rutasRrhh } from './routes/rrhh.ts';
 import { rutasPortal } from './routes/portal.ts';
+import { rutasRemuneraciones } from './routes/remuneraciones.ts';
 import { rutasEstado } from './routes/estado.ts';
 import { rutasAuth } from './routes/auth.ts';
 import { rutasEmpresa } from './routes/empresa.ts';
@@ -75,6 +76,7 @@ export function crearApp(opciones: OpcionesApp = {}) {
   app.use('/api/contabilidad', requireAuth, requireEmpresa, requireRol('administrador', 'contabilidad'), rutasContabilidad);
   app.use('/api/reportes', requireAuth, requireEmpresa, interno, rutasReportes);
   app.use('/api/rrhh', requireAuth, requireEmpresa, requireRol(...ROLES_RRHH), rutasRrhh);
+  app.use('/api/remuneraciones', requireAuth, requireEmpresa, requireRol(...ROLES_RRHH), rutasRemuneraciones);
   app.use('/api/portal', requireAuth, requireEmpresa, rutasPortal);
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Ruta no encontrada' }));

@@ -81,6 +81,8 @@ export const trabajadorSchema = z
     numeroCuentaBanco: opcional(30),
     contactoEmergencia: opcional(120),
     telefonoEmergencia: opcional(30),
+    cargasFamiliares: z.number().int('Van cargas enteras').min(0).max(20).default(0),
+    planIsapreUf: z.number().positive('El plan debe ser mayor que cero').max(100, 'Revisa el valor del plan').nullable().optional().transform((v) => v ?? null),
   })
   .refine((t) => t.salud !== 'isapre' || t.isapre, { message: 'Indica la isapre', path: ['isapre'] })
   .refine((t) => !t.fechaNacimiento || t.fechaNacimiento < t.fechaIngreso, {

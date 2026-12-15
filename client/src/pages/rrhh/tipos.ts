@@ -59,6 +59,8 @@ export interface Ficha {
   numeroCuentaBanco: string | null;
   contactoEmergencia: string | null;
   telefonoEmergencia: string | null;
+  cargasFamiliares: number;
+  planIsapreUf: number | null;
   vacacionesAjuste: number;
   vacacionesAjusteNota: string | null;
   estado: EstadoTrabajador;

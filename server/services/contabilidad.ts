@@ -450,6 +450,29 @@ async function movimientosDelMes(db: Conexion, empresaId: number, tipo: TipoCent
       lista.push({ cuenta: 'costoVentas', monto: costo, detalle }, { cuenta: 'mercaderias', monto: -costo, detalle });
     }
   }
+
+  if (tipo === 'remuneraciones') {
+    // Liquidaciones emitidas del mes. La asignación familiar la paga el empleador por cuenta del
+    // Estado y se rebaja al pagar las cotizaciones; los otros descuentos saldan anticipos.
+    const [f] = await db.execute<{ haberes: string; asignacion: string; cotizaciones: string; impuesto: string; otros: string; liquido: string; aportes: string }>(sql`
+      select coalesce(sum(total_haberes), 0) as haberes, coalesce(sum(asignacion_familiar), 0) as asignacion,
+        coalesce(sum(cotizaciones_trabajador), 0) as cotizaciones, coalesce(sum(impuesto), 0) as impuesto,
+        coalesce(sum(otros_descuentos), 0) as otros, coalesce(sum(liquido), 0) as liquido, coalesce(sum(aportes_empleador), 0) as aportes
+      from liquidaciones
+      where empresa_id = ${empresaId} and estado = 'emitida' and periodo = ${periodo}`);
+    if (f && num(f.haberes) > 0) {
+      const asignacion = num(f.asignacion);
+      lista.push(
+        { cuenta: 'remuneraciones', monto: num(f.haberes) - asignacion, detalle: 'Haberes del mes' },
+        { cuenta: 'leyesSociales', monto: num(f.aportes), detalle: 'Aportes del empleador' },
+        { cuenta: 'leyesSocialesPorPagar', monto: asignacion, detalle: 'Asignación familiar pagada' },
+        { cuenta: 'leyesSocialesPorPagar', monto: -(num(f.cotizaciones) + num(f.aportes)), detalle: 'Cotizaciones del mes' },
+        { cuenta: 'impuestoUnico', monto: -num(f.impuesto), detalle: 'Impuesto único retenido' },
+        { cuenta: 'anticiposRemuneraciones', monto: -num(f.otros), detalle: 'Anticipos y otros descuentos' },
+        { cuenta: 'remuneracionesPorPagar', monto: -num(f.liquido), detalle: 'Líquido a pagar' },
+      );
+    }
+  }
   return lista;
 }
 

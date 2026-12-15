@@ -24,7 +24,7 @@ import {
   type Trabajador,
 } from '../services/rrhh.ts';
 import { idDeRuta, validar } from '../validar.ts';
-import { parsearFecha, simplificar, textoDeCelda } from '../../shared/celdas.ts';
+import { parsearCantidad, parsearEntero, parsearFecha, simplificar, textoDeCelda } from '../../shared/celdas.ts';
 import { formatearDia } from '../../shared/formato.ts';
 import { formatearRut, normalizarRut } from '../../shared/rut.ts';
 import {
@@ -123,6 +123,8 @@ const COLUMNAS_EXCEL = [
   { titulo: 'Banco', ancho: 18 },
   { titulo: 'Tipo de cuenta', ancho: 16 },
   { titulo: 'N° de cuenta', ancho: 16 },
+  { titulo: 'Cargas familiares', ancho: 10 },
+  { titulo: 'Plan isapre (UF)', ancho: 10 },
 ];
 
 rutasRrhh.get('/trabajadores/plantilla', async (_req, res) => {
@@ -130,7 +132,7 @@ rutasRrhh.get('/trabajadores/plantilla', async (_req, res) => {
     [
       '12.345.678-5', 'María José', 'González', 'Pérez', '15-03-1990', 'F', 'Chilena', 'Soltera', 'Los Aromos 456', 'Ñuñoa', 'Santiago',
       '+56 9 1234 5678', 'maria@ejemplo.cl', 'Asistente contable', 'Administración', '01-12-2026', 'Habitat', 'Fonasa', '', 'Banco Estado',
-      'Cuenta vista o RUT', '12345678',
+      'Cuenta vista o RUT', '12345678', 1, '',
     ],
   ];
   enviarXlsx(res, 'plantilla-trabajadores.xlsx', await crearXlsx('Trabajadores', COLUMNAS_EXCEL, ejemplo));
@@ -166,6 +168,8 @@ rutasRrhh.get('/trabajadores/exportar', async (req, res) => {
     t.banco,
     t.tipoCuentaBanco ? NOMBRE_TIPO_CUENTA_BANCO[t.tipoCuentaBanco] : null,
     t.numeroCuentaBanco,
+    t.cargasFamiliares,
+    t.planIsapreUf,
   ]);
   enviarXlsx(res, `trabajadores-${hoyEnChile()}.xlsx`, await crearXlsx('Trabajadores', COLUMNAS_EXCEL, filas));
 });
@@ -173,7 +177,7 @@ rutasRrhh.get('/trabajadores/exportar', async (req, res) => {
 type CampoTrabajador =
   | 'rut' | 'nombres' | 'apellidoPaterno' | 'apellidoMaterno' | 'fechaNacimiento' | 'sexo' | 'nacionalidad' | 'estadoCivil'
   | 'direccion' | 'comuna' | 'ciudad' | 'telefono' | 'email' | 'cargo' | 'area' | 'fechaIngreso' | 'afp' | 'salud' | 'isapre'
-  | 'banco' | 'tipoCuentaBanco' | 'numeroCuentaBanco';
+  | 'banco' | 'tipoCuentaBanco' | 'numeroCuentaBanco' | 'cargasFamiliares' | 'planIsapreUf';
 
 function leerFechaCelda(valor: unknown): string | null | undefined {
   if (valor === null || valor === undefined || textoDeCelda(valor) === '') return null;
@@ -204,6 +208,8 @@ const definicionTrabajadores: DefinicionImportacion<CampoTrabajador, TrabajadorN
     banco: { titulos: ['banco'], obligatorio: false },
     tipoCuentaBanco: { titulos: ['tipo de cuenta', 'tipo cuenta'], obligatorio: false },
     numeroCuentaBanco: { titulos: ['n° de cuenta', 'numero de cuenta', 'cuenta', 'nro de cuenta', 'n de cuenta'], obligatorio: false },
+    cargasFamiliares: { titulos: ['cargas familiares', 'cargas'], obligatorio: false },
+    planIsapreUf: { titulos: ['plan isapre (uf)', 'plan isapre', 'plan de salud (uf)', 'plan uf'], obligatorio: false },
   },
   leerFila(celda) {
     const texto = (c: CampoTrabajador) => textoDeCelda(celda(c));
@@ -223,6 +229,10 @@ const definicionTrabajadores: DefinicionImportacion<CampoTrabajador, TrabajadorN
     const tipoCuentaBanco =
       tipoTexto === '' ? null : TIPOS_CUENTA_BANCO.find((t) => tipoTexto.includes(t) || (t === 'vista' && tipoTexto.includes('rut')));
     if (tipoCuentaBanco === undefined) return { error: 'En Tipo de cuenta escribe corriente, vista o ahorro' };
+    const cargasFamiliares = parsearEntero(celda('cargasFamiliares'));
+    if (cargasFamiliares === null) return { error: 'En Cargas familiares escribe un número entero' };
+    const planIsapreUf = texto('planIsapreUf') === '' ? null : parsearCantidad(celda('planIsapreUf'));
+    if (planIsapreUf === null && texto('planIsapreUf') !== '') return { error: 'El plan de isapre debe ser un número en UF (hasta 3 decimales)' };
 
     const r = trabajadorSchema.safeParse({
       rut: texto('rut'),
@@ -247,6 +257,8 @@ const definicionTrabajadores: DefinicionImportacion<CampoTrabajador, TrabajadorN
       banco: texto('banco'),
       tipoCuentaBanco,
       numeroCuentaBanco: texto('numeroCuentaBanco'),
+      cargasFamiliares,
+      planIsapreUf,
     });
     if (!r.success) return { error: primerError(r.error.issues) };
     return { dato: { ...r.data, rut: normalizarRut(r.data.rut) } };

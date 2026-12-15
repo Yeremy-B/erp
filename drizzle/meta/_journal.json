@@ -64,6 +64,13 @@
       "when": 1797368762393,
       "tag": "0008_rrhh",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797369935729,
+      "tag": "0009_remuneraciones",
+      "breakpoints": true
     }
   ]
 }

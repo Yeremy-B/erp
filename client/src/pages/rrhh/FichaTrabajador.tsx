@@ -132,6 +132,8 @@ const CAMPOS_TEXTO = [
 
 type FormFicha = Record<(typeof CAMPOS_TEXTO)[number] | 'rut' | 'nombres' | 'apellidoPaterno' | 'nacionalidad' | 'fechaIngreso' | 'afp' | 'sexo' | 'tipoCuentaBanco', string> & {
   salud: string;
+  cargasFamiliares: string;
+  planIsapreUf: string;
 };
 
 function aFormulario(f?: Ficha): FormFicha {
@@ -147,6 +149,8 @@ function aFormulario(f?: Ficha): FormFicha {
     sexo: f?.sexo ?? '',
     tipoCuentaBanco: f?.tipoCuentaBanco ?? '',
     salud: f?.salud ?? 'fonasa',
+    cargasFamiliares: String(f?.cargasFamiliares ?? 0),
+    planIsapreUf: f?.planIsapreUf ? String(f.planIsapreUf).replace('.', ',') : '',
   };
 }
 
@@ -203,6 +207,8 @@ function FormularioFicha({ ficha, alGuardar }: { ficha?: Ficha; alGuardar?: () =
       sexo: form.sexo || null,
       tipoCuentaBanco: form.tipoCuentaBanco || null,
       fechaNacimiento: form.fechaNacimiento || null,
+      cargasFamiliares: Number(form.cargasFamiliares) || 0,
+      planIsapreUf: form.salud === 'isapre' && form.planIsapreUf ? Number(form.planIsapreUf.replace(',', '.')) : null,
     };
     try {
       if (ficha) {
@@ -221,7 +227,7 @@ function FormularioFicha({ ficha, alGuardar }: { ficha?: Ficha; alGuardar?: () =
   }
 
   // Los errores de los campos de texto se ven junto al campo; el resto, abajo.
-  const mostrados: string[] = [...CAMPOS_TEXTO, 'rut', 'nombres', 'apellidoPaterno', 'nacionalidad', 'fechaIngreso'];
+  const mostrados: string[] = [...CAMPOS_TEXTO, 'rut', 'nombres', 'apellidoPaterno', 'nacionalidad', 'fechaIngreso', 'cargasFamiliares', 'planIsapreUf'];
   return (
     <form onSubmit={guardar} className="tarjeta space-y-5">
       <h2 className="font-medium text-slate-900">Datos personales</h2>
@@ -259,6 +265,8 @@ function FormularioFicha({ ficha, alGuardar }: { ficha?: Ficha; alGuardar?: () =
         <Selector etiqueta="AFP" valor={form.afp} cambiar={(v) => cambiar({ afp: v })} vacio="Sin AFP informada" opciones={AFPS.map((a) => [a, NOMBRE_AFP[a]])} />
         <Selector etiqueta="Salud" valor={form.salud} cambiar={(v) => cambiar({ salud: v })} opciones={SISTEMAS_SALUD.map((s) => [s, NOMBRE_SALUD[s]])} />
         {form.salud === 'isapre' && texto('isapre', 'Isapre', { required: true, maxLength: 80 })}
+        {form.salud === 'isapre' && texto('planIsapreUf', 'Plan pactado (UF)', { inputMode: 'decimal', ayuda: 'Lo que pase del 7 % se descuenta como adicional' })}
+        {texto('cargasFamiliares', 'Cargas familiares', { type: 'number', min: 0, max: 20 })}
       </div>
 
       <h2 className="font-medium text-slate-900">Pago de remuneraciones</h2>

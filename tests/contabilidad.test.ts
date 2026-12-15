@@ -309,6 +309,7 @@ describe.skipIf(!URL_PRUEBAS)('Contabilidad en la API', () => {
       ['compras', 'creado', 47600],
       ['pagos', 'creado', 21000],
       ['costo_ventas', 'creado', 12000],
+      ['remuneraciones', 'sin_movimientos', 0],
     ]);
 
     const lineasDe = async (tipo: string) => {
@@ -353,7 +354,7 @@ describe.skipIf(!URL_PRUEBAS)('Contabilidad en la API', () => {
 
     // Sin cambios en los documentos, centralizar de nuevo no toca nada.
     const otraVez = await contador.post('/api/contabilidad/centralizar').send({ periodo: '2026-12' });
-    expect(otraVez.body.resultados.map((r: { accion: string }) => r.accion)).toEqual(['sin_cambios', 'sin_cambios', 'sin_cambios', 'sin_cambios', 'sin_cambios']);
+    expect(otraVez.body.resultados.map((r: { accion: string }) => r.accion)).toEqual(['sin_cambios', 'sin_cambios', 'sin_cambios', 'sin_cambios', 'sin_cambios', 'sin_movimientos']);
 
     // Una compra nueva deja el mes desactualizado; al centralizar se reemplaza con el mismo número.
     await contador.post('/api/compras').send({

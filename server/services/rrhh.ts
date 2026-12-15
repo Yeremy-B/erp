@@ -15,7 +15,7 @@ import {
 export type Trabajador = typeof trabajadores.$inferSelect;
 export type Contrato = typeof contratos.$inferSelect;
 export type Vacacion = typeof vacaciones.$inferSelect;
-type Empresa = typeof empresas.$inferSelect;
+export type Empresa = typeof empresas.$inferSelect;
 type Lector = Pick<Db, 'select'>;
 
 export async function obtenerTrabajador(db: Lector, empresaId: number, id: number): Promise<Trabajador | null> {
@@ -79,11 +79,11 @@ export function fechaLarga(dia: string): string {
   return `${d} de ${MESES[m - 1]} de ${a}`;
 }
 
-const AZUL = '#0c4a6e';
-const GRIS = '#475569';
-const ROJO = '#b91c1c';
+export const AZUL = '#0c4a6e';
+export const GRIS = '#475569';
+export const ROJO = '#b91c1c';
 
-function nuevoPdf(titulo: string, autor: string) {
+export function nuevoPdf(titulo: string, autor: string) {
   const pdf = new PDFDocument({
     size: 'LETTER',
     margins: { top: 50, bottom: 55, left: 60, right: 60 },
@@ -98,7 +98,7 @@ function nuevoPdf(titulo: string, autor: string) {
   return { pdf, listo };
 }
 
-function firmas(pdf: PDFKit.PDFDocument, izquierda: string[], derecha: string[]) {
+export function firmas(pdf: PDFKit.PDFDocument, izquierda: string[], derecha: string[]) {
   const izq = pdf.page.margins.left;
   const ancho = pdf.page.width - izq - pdf.page.margins.right;
   if (pdf.y > pdf.page.height - pdf.page.margins.bottom - 110) pdf.addPage();
