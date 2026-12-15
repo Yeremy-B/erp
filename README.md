@@ -14,7 +14,7 @@ Se construye por etapas, en el orden del informe de investigación. Esta rama co
 | 3. Inventario | Bodegas, stock por bodega, inventario inicial desde Excel, ajustes y traspasos, kardex, costo promedio | Lista |
 | 4. Compras | Facturas y notas de crédito de proveedores, pagos, cuentas por pagar, libro de compras a Excel | Lista |
 | 5. Contabilidad | Asientos manuales y automáticos, asientos desde Excel, libro diario, mayor y balance de 8 columnas exportables a Excel | Lista |
-| 6. Reportes | Libros de compra y venta, cuentas por cobrar y pagar, exportables a Excel | Pendiente |
+| 6. Reportes | Cobros de facturas, libros de compra y venta, IVA mensual, por cobrar y por pagar por antigüedad, estado de resultados y balance general, todo exportable a Excel | Lista |
 | 7. RR.HH. | Ficha del trabajador, contratos (PDF generado y versión firmada subida), documentos por trabajador, vacaciones, portal del trabajador | Pendiente |
 | 8. Remuneraciones | Liquidación en PDF, Previred, Libro de Remuneraciones Electrónico, finiquitos, centralización contable | Pendiente |
 | 9. Facturación electrónica | Emisión de DTE a través de un proveedor autorizado por el SII, en ambiente de pruebas | Pendiente |
@@ -116,6 +116,7 @@ TEST_DATABASE_URL=postgres://usuario:clave@localhost:5432/erp_test npm test
 - **Cotizaciones:** duran 30 días, se pueden anular y se convierten en factura o boleta una sola vez.
 - **Notas de crédito:** corrigen una factura o boleta del mismo cliente y no pueden superar lo que queda por corregir. Las facturas y boletas no se anulan ni se editan.
 - **Vencimiento:** la factura vence según el plazo de pago del cliente.
+- **Cobros:** se registran sobre cada factura (transferencia, cheque, efectivo, tarjeta u otro) sin pasar de lo que queda por cobrar. Las boletas se consideran cobradas al emitirse. Todos pueden registrar un cobro; eliminarlo es de administración y contabilidad.
 - **Permisos:** todos ven las ventas; emiten administración y ventas; contabilidad puede emitir notas de crédito.
 - **Stock:** las facturas y boletas descuentan de la bodega elegida los productos (no los servicios ni las líneas libres). Se puede vender sin stock: la bodega queda en negativo (en rojo en Inventario) hasta que entre la mercadería. La nota de crédito devuelve la mercadería a la misma bodega, salvo que sea solo una rebaja de precio.
 - **Descargas:** PDF de cada documento y listado a Excel con filtros, con las notas de crédito en negativo para que la suma dé la venta real.
@@ -151,8 +152,9 @@ TEST_DATABASE_URL=postgres://usuario:clave@localhost:5432/erp_test npm test
 - **Centralización mensual:** un asiento por mes y tipo, con fecha del último día del mes:
   - Ventas: clientes contra ventas e IVA débito; las notas de crédito restan.
   - Compras: proveedores contra mercaderías (lo que entró a bodega), gastos (el resto) e IVA crédito.
+  - Cobros a clientes: caja (efectivo) o banco contra clientes. Las boletas entran a caja el mismo mes.
   - Pagos a proveedores: contra caja (efectivo) o banco (lo demás).
-  - Costo de ventas: costo promedio de lo vendido contra mercaderías.
+  - Costo de ventas: costo promedio de lo vendido contra mercaderías, más los ajustes de lo vendido sin stock.
 
   Si después cambian los documentos del mes, la pantalla lo avisa y al volver a centralizar el asiento se reemplaza con el mismo número. Un asiento centralizado no se edita a mano.
 - **Cuentas de integración:** las cuentas que usa la centralización se eligen una vez; el sistema sugiere las del plan base.
@@ -161,6 +163,15 @@ TEST_DATABASE_URL=postgres://usuario:clave@localhost:5432/erp_test npm test
 - **Balance de 8 columnas** con la utilidad o pérdida del período, para cualquier rango de fechas.
 - **Excel:** libro diario, mayor y balance se descargan en `.xlsx`.
 - Contabilidad la ven y usan administración y contabilidad. Una cuenta con movimientos no se borra ni deja de ser imputable: se desactiva.
+
+## Reportes
+
+- **Libros de compra y venta** por mes, con resumen por tipo de documento y las notas de crédito restando. El de ventas es interno hasta la facturación electrónica.
+- **IVA mensual:** débito menos crédito, con el remanente que pasa de un mes al siguiente (también entre años). Es una estimación para preparar el F29: no reajusta el remanente ni incluye PPM o retenciones.
+- **Por cobrar y por pagar** por cliente o proveedor, repartido por días de atraso (por vencer, 1 a 30, 31 a 60, 61 a 90, más de 90), con el detalle de cada factura.
+- **Estado de resultados** para un rango de fechas y **balance general** a una fecha, agrupados según el plan de cuentas. Salen de los asientos vigentes, así que las ventas y compras aparecen una vez centralizadas. El balance muestra el resultado del ejercicio y, si falta el asiento de cierre, el de años anteriores.
+- **Inicio** muestra las ventas y compras del mes y lo que hay por cobrar y por pagar, con lo vencido.
+- Todo se descarga en Excel. Los libros y los saldos los ven todos; el IVA, el estado de resultados y el balance son de administración y contabilidad.
 
 ## Documentos
 
