@@ -11,11 +11,11 @@ Se construye por etapas. Esta rama contiene la **etapa 0 (base)**.
 | 0. Base | Acceso con roles, varias empresas, datos de la empresa, usuarios, documentos (subir y descargar), RUT, IVA, auditoría | Lista |
 | 1. Maestros | Clientes, proveedores, productos y bodegas | Pendiente |
 | 2. RR.HH. | Ficha del trabajador, contratos (PDF generado y versión firmada subida), documentos por trabajador, vacaciones | Pendiente |
-| 3. Contabilidad | Plan de cuentas, asientos manuales, libro diario, mayor y balance | Pendiente |
+| 3. Contabilidad | Plan de cuentas, asientos manuales, libro diario, mayor y balance; importar plan de cuentas y asientos desde Excel y exportar libros a Excel (.xlsx) | Pendiente |
 | 4. Ventas | Cotización, factura, boleta y nota de crédito internas, con PDF y asiento automático | Pendiente |
 | 5. Compras e inventario | Facturas de proveedores, cuentas por pagar, stock por bodega, costo promedio | Pendiente |
 | 6. Remuneraciones | Parámetros del mes (UF, UTM, AFP, salud, impuesto único), liquidación en PDF, centralización contable | Pendiente |
-| 7. Previred, LRE y reportes | Archivo Previred, Libro de Remuneraciones Electrónico, reportes | Pendiente |
+| 7. Previred, LRE y reportes | Archivo Previred, Libro de Remuneraciones Electrónico, reportes exportables a Excel | Pendiente |
 | 8. Facturación electrónica | Emisión de DTE a través de un proveedor autorizado por el SII, en ambiente de pruebas | Pendiente |
 
 Las remuneraciones van después de la ficha del trabajador porque sus reglas cambian seguido (la reforma previsional de agosto de 2026 agregó cotizaciones del empleador y un campo nuevo en Previred).
