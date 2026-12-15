@@ -1,6 +1,6 @@
 import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { Db } from '../db/index.ts';
-import { bodegas, cobrosVenta, documentosVenta, documentoVentaLineas, empresas, productos, terceros, usuarios } from '../db/schema.ts';
+import { bodegas, cobrosVenta, documentosVenta, documentoVentaLineas, emisionesDte, empresas, productos, terceros, usuarios } from '../db/schema.ts';
 import { registrarAuditoria } from './auditoria.ts';
 import {
   aplicarMovimientos,
@@ -327,6 +327,21 @@ export async function obtenerDocumentoVenta(db: Db, empresaId: number, id: numbe
     .where(eq(cobrosVenta.documentoId, id))
     .orderBy(cobrosVenta.fecha, cobrosVenta.id);
   const totalCobrado = cobros.reduce((s, c) => s + c.monto, 0);
+  const [dte] = await db
+    .select({
+      proveedor: emisionesDte.proveedor,
+      ambiente: emisionesDte.ambiente,
+      tipoDte: emisionesDte.tipoDte,
+      folioDte: emisionesDte.folioDte,
+      estado: emisionesDte.estado,
+      trackId: emisionesDte.trackId,
+      mensaje: emisionesDte.mensaje,
+      tieneXml: sql<boolean>`${emisionesDte.xmlDocumentoId} is not null`,
+      tienePdf: sql<boolean>`${emisionesDte.pdfDocumentoId} is not null`,
+      actualizadoEn: emisionesDte.actualizadoEn,
+    })
+    .from(emisionesDte)
+    .where(eq(emisionesDte.documentoVentaId, id));
   const cobrable = doc.tipo === 'factura' && doc.estado === 'emitido';
   return {
     ...doc,
@@ -342,6 +357,8 @@ export async function obtenerDocumentoVenta(db: Db, empresaId: number, id: numbe
     totalCobrado,
     /** Lo que falta cobrar de una factura; cero en los demás documentos. */
     porCobrar: cobrable ? doc.total - corregido - totalCobrado : 0,
+    /** Emisión electrónica ante el SII (o simulación), si se hizo. */
+    dte: dte ?? null,
   };
 }
 export type DocumentoVentaCompleto = NonNullable<Awaited<ReturnType<typeof obtenerDocumentoVenta>>>;

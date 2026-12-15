@@ -20,6 +20,7 @@ import { rutasCuentas } from './routes/cuentas.ts';
 import { rutasTerceros } from './routes/terceros.ts';
 import { rutasProductos } from './routes/productos.ts';
 import { rutasVentas } from './routes/ventas.ts';
+import { rutasDte } from './routes/dte.ts';
 import { rutasInventario } from './routes/inventario.ts';
 import { rutasCompras } from './routes/compras.ts';
 import { rutasContabilidad } from './routes/contabilidad.ts';
@@ -71,6 +72,7 @@ export function crearApp(opciones: OpcionesApp = {}) {
   app.use('/api/terceros', requireAuth, requireEmpresa, interno, rutasTerceros);
   app.use('/api/productos', requireAuth, requireEmpresa, interno, rutasProductos);
   app.use('/api/ventas', requireAuth, requireEmpresa, interno, rutasVentas);
+  app.use('/api/dte', requireAuth, requireEmpresa, interno, rutasDte);
   app.use('/api/inventario', requireAuth, requireEmpresa, interno, rutasInventario);
   app.use('/api/compras', requireAuth, requireEmpresa, interno, rutasCompras);
   app.use('/api/contabilidad', requireAuth, requireEmpresa, requireRol('administrador', 'contabilidad'), rutasContabilidad);

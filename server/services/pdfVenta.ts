@@ -3,6 +3,7 @@ import type { DocumentoVentaCompleto } from './ventas.ts';
 import { formatearRut } from '../../shared/rut.ts';
 import { formatearCantidad, formatearDia, formatearPesos } from '../../shared/formato.ts';
 import { NOMBRE_DOCUMENTO_VENTA } from '../../shared/ventas.ts';
+import { ESTADOS_VIGENTES, NOMBRE_TIPO_DTE, type TipoDte } from '../../shared/dte.ts';
 
 const AZUL = '#0c4a6e';
 const GRIS = '#475569';
@@ -11,7 +12,8 @@ const BORDE = '#cbd5e1';
 /**
  * PDF de un documento de venta, en tamaño carta. Sigue el orden de una factura chilena:
  * emisor a la izquierda, recuadro con RUT, tipo y folio a la derecha, receptor, detalle y totales.
- * Mientras no haya facturación electrónica, lleva la leyenda de documento interno.
+ * Si el documento se emitió electrónicamente, el recuadro muestra el tipo y el folio del DTE; si
+ * no, lleva la leyenda de documento interno. Mientras se trabaje en pruebas, ninguno tiene validez.
  */
 export function pdfDocumentoVenta(doc: DocumentoVentaCompleto): Promise<Buffer> {
   const pdf = new PDFDocument({
@@ -48,13 +50,24 @@ export function pdfDocumentoVenta(doc: DocumentoVentaCompleto): Promise<Buffer> 
   pdf.lineWidth(1.5).strokeColor(AZUL).rect(xRecuadro, 40, anchoRecuadro, 72).stroke();
   pdf.fillColor(AZUL).font('Helvetica-Bold').fontSize(11);
   pdf.text(`R.U.T.: ${formatearRut(doc.empresa.rut)}`, xRecuadro, 50, { width: anchoRecuadro, align: 'center' });
-  pdf.fontSize(12).text(NOMBRE_DOCUMENTO_VENTA[doc.tipo].toUpperCase(), xRecuadro, 68, { width: anchoRecuadro, align: 'center' });
-  pdf.fontSize(11).text(`N° ${doc.folio}`, xRecuadro, 88, { width: anchoRecuadro, align: 'center' });
+  const dte = doc.dte && doc.dte.folioDte && ESTADOS_VIGENTES.includes(doc.dte.estado) ? doc.dte : null;
+  if (dte) {
+    pdf.fontSize(10).text(NOMBRE_TIPO_DTE[dte.tipoDte as TipoDte].toUpperCase(), xRecuadro + 6, 66, { width: anchoRecuadro - 12, align: 'center' });
+    pdf.fontSize(11).text(`N° ${dte.folioDte}`, xRecuadro, 92, { width: anchoRecuadro, align: 'center' });
+  } else {
+    pdf.fontSize(12).text(NOMBRE_DOCUMENTO_VENTA[doc.tipo].toUpperCase(), xRecuadro, 68, { width: anchoRecuadro, align: 'center' });
+    pdf.fontSize(11).text(`N° ${doc.folio}`, xRecuadro, 88, { width: anchoRecuadro, align: 'center' });
+  }
 
   let y = Math.max(finEmisor, 112) + 10;
   if (doc.tipo !== 'cotizacion') {
+    const leyenda = !dte
+      ? 'DOCUMENTO INTERNO SIN VALIDEZ TRIBUTARIA (no emitido ante el SII)'
+      : dte.ambiente === 'simulacion'
+        ? `SIMULACIÓN DE DTE: NO SE ENVIÓ AL SII, SIN VALIDEZ TRIBUTARIA (folio interno ${doc.folio})`
+        : `DTE EMITIDO EN EL AMBIENTE DE PRUEBAS DEL SII, SIN VALIDEZ TRIBUTARIA (folio interno ${doc.folio})`;
     pdf.fillColor('#b91c1c').font('Helvetica-Bold').fontSize(8);
-    pdf.text('DOCUMENTO INTERNO SIN VALIDEZ TRIBUTARIA (no emitido ante el SII)', izq, y, { width: ancho, align: 'right' });
+    pdf.text(leyenda, izq, y, { width: ancho, align: 'right' });
     y = pdf.y + 4;
   }
   if (doc.estado === 'anulado') {

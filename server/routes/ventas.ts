@@ -1,7 +1,7 @@
 import { Router } from 'express';
-import { and, desc, eq, gte, ilike, lte, or, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gte, ilike, lte, or, sql, type SQL } from 'drizzle-orm';
 import { obtenerDb } from '../db/index.ts';
-import { documentosVenta } from '../db/schema.ts';
+import { documentos, documentosContenido, documentosVenta, emisionesDte } from '../db/schema.ts';
 import { registrarAuditoria } from '../services/auditoria.ts';
 import { crearXlsx, enviarXlsx, hoyEnChile } from '../services/excel.ts';
 import {
@@ -13,6 +13,8 @@ import {
   saldoVenta,
 } from '../services/ventas.ts';
 import { pdfDocumentoVenta } from '../services/pdfVenta.ts';
+import { actualizarEstadoDte, emitirDte } from '../services/emisionDte.ts';
+import { enviarArchivo } from '../services/documentos.ts';
 import { idDeRuta, validar } from '../validar.ts';
 import { formatearRut } from '../../shared/rut.ts';
 import { esFechaIso, formatearDia } from '../../shared/formato.ts';
@@ -48,6 +50,9 @@ const columnasLista = {
   referenciaId: documentosVenta.referenciaId,
   /** Por cobrar, solo en facturas emitidas. */
   saldo: saldoVenta,
+  // Las subconsultas se escriben a mano para que "id" quede amarrado a documentos_venta (ver compras.ts).
+  folioDte: sql<number | null>`(select e.folio_dte from emisiones_dte e where e.documento_venta_id = "documentos_venta"."id")`,
+  estadoDte: sql<string | null>`(select e.estado::text from emisiones_dte e where e.documento_venta_id = "documentos_venta"."id")`,
 };
 
 function texto(valor: unknown): string | undefined {
@@ -240,4 +245,49 @@ rutasVentas.delete('/:id/cobros/:cobroId', async (req, res) => {
     if (e instanceof ErrorNegocio) return res.status(e.estado).json({ error: e.message, campo: e.campo });
     throw e;
   }
+});
+
+/** Emite el documento ante el SII por medio del proveedor configurado (o en la simulación). */
+rutasVentas.post('/:id/dte', async (req, res) => {
+  const rol = req.rol!;
+  if (rol !== 'administrador' && rol !== 'ventas' && rol !== 'contabilidad') {
+    return res.status(403).json({ error: 'Tu rol no puede emitir documentos electrónicos' });
+  }
+  const id = idDeRuta(req.params.id);
+  if (!id) return res.status(400).json({ error: 'Documento no válido' });
+  try {
+    await emitirDte(obtenerDb(), req.empresaId!, req.usuarioId!, id);
+  } catch (e) {
+    if (e instanceof ErrorNegocio) return res.status(e.estado).json({ error: e.message, campo: e.campo });
+    throw e;
+  }
+  res.status(201).json(await obtenerDocumentoVenta(obtenerDb(), req.empresaId!, id));
+});
+
+rutasVentas.post('/:id/dte/estado', async (req, res) => {
+  const id = idDeRuta(req.params.id);
+  if (!id) return res.status(400).json({ error: 'Documento no válido' });
+  try {
+    await actualizarEstadoDte(obtenerDb(), req.empresaId!, req.usuarioId!, id);
+  } catch (e) {
+    if (e instanceof ErrorNegocio) return res.status(e.estado).json({ error: e.message, campo: e.campo });
+    throw e;
+  }
+  res.json(await obtenerDocumentoVenta(obtenerDb(), req.empresaId!, id));
+});
+
+/** XML o PDF que dejó la emisión electrónica. */
+rutasVentas.get('/:id/dte/:archivo', async (req, res) => {
+  const id = idDeRuta(req.params.id);
+  const archivo = req.params.archivo;
+  if (!id || (archivo !== 'xml' && archivo !== 'pdf')) return res.status(400).json({ error: 'Archivo no válido' });
+  const columna = archivo === 'xml' ? emisionesDte.xmlDocumentoId : emisionesDte.pdfDocumentoId;
+  const [fila] = await obtenerDb()
+    .select({ nombre: documentos.nombre, tipoMime: documentos.tipoMime, contenido: documentosContenido.contenido })
+    .from(emisionesDte)
+    .innerJoin(documentos, eq(documentos.id, columna))
+    .innerJoin(documentosContenido, eq(documentosContenido.documentoId, documentos.id))
+    .where(and(eq(emisionesDte.documentoVentaId, id), eq(emisionesDte.empresaId, req.empresaId!)));
+  if (!fila) return res.status(404).json({ error: 'Archivo no encontrado' });
+  enviarArchivo(res, fila.nombre, fila.tipoMime, fila.contenido);
 });

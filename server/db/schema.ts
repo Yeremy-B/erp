@@ -36,6 +36,7 @@ import {
   type TipoCuentaBanco,
 } from '../../shared/rrhh.ts';
 import { ESTADOS_LIQUIDACION, type Calculo, type Parametros } from '../../shared/remuneraciones.ts';
+import { AMBIENTES_DTE, ESTADOS_DTE, PROVEEDORES_DTE } from '../../shared/dte.ts';
 
 /**
  * Regla para todos los módulos que vienen: cada tabla de negocio lleva empresa_id,
@@ -293,6 +294,66 @@ export const documentoVentaLineas = pgTable(
     monto: bigint('monto', { mode: 'number' }).notNull(),
   },
   (t) => [index('documento_venta_lineas_documento_idx').on(t.documentoId)],
+);
+
+// ─── Documentos tributarios electrónicos ─────────────────────────────────────
+
+export const proveedorDteEnum = pgEnum('proveedor_dte', PROVEEDORES_DTE);
+export const ambienteDteEnum = pgEnum('ambiente_dte', AMBIENTES_DTE);
+export const estadoDteEnum = pgEnum('estado_dte', ESTADOS_DTE);
+
+/**
+ * Datos con que la empresa emite DTE. Las credenciales del proveedor no se guardan aquí:
+ * van en variables de entorno del servidor.
+ */
+export const configuracionDte = pgTable('configuracion_dte', {
+  empresaId: integer('empresa_id')
+    .primaryKey()
+    .references(() => empresas.id, { onDelete: 'cascade' }),
+  proveedor: proveedorDteEnum('proveedor').notNull(),
+  giro: varchar('giro', { length: 80 }).notNull(),
+  actecos: jsonb('actecos').$type<number[]>().notNull(),
+  codigoSucursal: integer('codigo_sucursal'),
+  resolucionNumero: integer('resolucion_numero').notNull(),
+  resolucionFecha: date('resolucion_fecha', { mode: 'string' }).notNull(),
+  actualizadoPor: integer('actualizado_por').references(() => usuarios.id, { onDelete: 'set null' }),
+  actualizadoEn: timestamp('actualizado_en', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Emisión electrónica de un documento de venta. El folio del DTE es el que asigna el SII (o la
+ * simulación), distinto del correlativo interno. Si una emisión falla o el SII la rechaza, se
+ * puede volver a intentar: la fila se actualiza y el intento queda en la auditoría.
+ */
+export const emisionesDte = pgTable(
+  'emisiones_dte',
+  {
+    id: serial('id').primaryKey(),
+    empresaId: integer('empresa_id')
+      .notNull()
+      .references(() => empresas.id, { onDelete: 'cascade' }),
+    documentoVentaId: integer('documento_venta_id')
+      .notNull()
+      .references(() => documentosVenta.id, { onDelete: 'restrict' }),
+    proveedor: proveedorDteEnum('proveedor').notNull(),
+    ambiente: ambienteDteEnum('ambiente').notNull(),
+    tipoDte: smallint('tipo_dte').notNull(),
+    folioDte: integer('folio_dte'),
+    estado: estadoDteEnum('estado').notNull().default('pendiente'),
+    trackId: varchar('track_id', { length: 40 }),
+    mensaje: varchar('mensaje', { length: 1000 }),
+    xmlDocumentoId: integer('xml_documento_id').references(() => documentos.id, { onDelete: 'set null' }),
+    pdfDocumentoId: integer('pdf_documento_id').references(() => documentos.id, { onDelete: 'set null' }),
+    emitidoPor: integer('emitido_por').references(() => usuarios.id, { onDelete: 'set null' }),
+    creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
+    actualizadoEn: timestamp('actualizado_en', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('emisiones_dte_documento_uq').on(t.documentoVentaId),
+    uniqueIndex('emisiones_dte_folio_uq')
+      .on(t.empresaId, t.ambiente, t.tipoDte, t.folioDte)
+      .where(sql`${t.folioDte} is not null`),
+  ],
 );
 
 // ─── Inventario ──────────────────────────────────────────────────────────────
