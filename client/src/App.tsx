@@ -1,0 +1,64 @@
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { useSesion } from './sesion.tsx';
+import { Layout } from './components/Layout.tsx';
+import { PantallaCentrada, Cargando } from './components/ui.tsx';
+import {
+  CambiarPassword,
+  ConfiguracionInicial,
+  ElegirEmpresa,
+  FaltaConfiguracion,
+  Login,
+  SinConexion,
+} from './pages/Acceso.tsx';
+import { Inicio, Proximamente } from './pages/Inicio.tsx';
+import { MiEmpresa } from './pages/MiEmpresa.tsx';
+import { Usuarios } from './pages/Usuarios.tsx';
+import { Documentos } from './pages/Documentos.tsx';
+
+const PROXIMOS: [string, string][] = [
+  ['/maestros/clientes', 'Clientes'],
+  ['/maestros/proveedores', 'Proveedores'],
+  ['/maestros/productos', 'Productos'],
+  ['/maestros/bodegas', 'Bodegas'],
+  ['/rrhh', 'Recursos humanos'],
+  ['/contabilidad', 'Contabilidad'],
+  ['/ventas', 'Ventas'],
+  ['/compras', 'Compras'],
+  ['/inventario', 'Inventario'],
+  ['/reportes', 'Reportes'],
+];
+
+export function App() {
+  const { estado, sesion, cargando, errorConexion, recargar } = useSesion();
+
+  if (cargando && !estado) {
+    return (
+      <PantallaCentrada>
+        <Cargando />
+      </PantallaCentrada>
+    );
+  }
+  if (errorConexion || !estado) return <SinConexion mensaje={errorConexion ?? ''} reintentar={() => void recargar()} />;
+  if (!estado.configurado) return <FaltaConfiguracion faltan={estado.faltan} />;
+  if (estado.necesitaConfiguracionInicial && !sesion) return <ConfiguracionInicial />;
+  if (!sesion) return <Login />;
+  if (sesion.usuario.debeCambiarPassword) return <CambiarPassword obligatorio />;
+  if (!sesion.empresaActiva) return <ElegirEmpresa />;
+
+  const esAdmin = sesion.empresaActiva.rol === 'administrador';
+  return (
+    <Routes>
+      <Route element={<Layout />}>
+        <Route index element={<Inicio />} />
+        <Route path="documentos" element={<Documentos />} />
+        {PROXIMOS.map(([ruta, titulo]) => (
+          <Route key={ruta} path={ruta} element={<Proximamente titulo={titulo} />} />
+        ))}
+        <Route path="configuracion/empresa" element={esAdmin ? <MiEmpresa /> : <Navigate to="/" />} />
+        <Route path="configuracion/usuarios" element={esAdmin ? <Usuarios /> : <Navigate to="/" />} />
+        <Route path="configuracion/cuenta" element={<CambiarPassword />} />
+        <Route path="*" element={<Navigate to="/" />} />
+      </Route>
+    </Routes>
+  );
+}

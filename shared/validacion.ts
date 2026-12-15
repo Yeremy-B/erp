@@ -1,0 +1,74 @@
+import { z } from 'zod';
+import { validarRut } from './rut.ts';
+import { ROLES } from './roles.ts';
+
+/** Esquemas de validación compartidos entre formularios y API. */
+
+const texto = (max: number) => z.string().trim().min(1, 'Es obligatorio').max(max);
+const textoOpcional = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .optional()
+    .nullable()
+    .transform((v) => (v ? v : null));
+
+export const rutSchema = z.string().trim().refine(validarRut, 'El RUT no es válido');
+
+export const emailSchema = z.string().trim().toLowerCase().email('El email no es válido').max(200);
+
+export const passwordSchema = z
+  .string()
+  .min(8, 'La contraseña debe tener al menos 8 caracteres')
+  .max(200);
+
+export const empresaSchema = z.object({
+  rut: rutSchema,
+  razonSocial: texto(200),
+  giro: texto(200),
+  direccion: texto(200),
+  comuna: texto(100),
+  ciudad: texto(100),
+  email: z
+    .string()
+    .trim()
+    .max(200)
+    .optional()
+    .nullable()
+    .transform((v) => (v ? v.toLowerCase() : null))
+    .refine((v) => v === null || z.string().email().safeParse(v).success, 'El email no es válido'),
+  telefono: textoOpcional(30),
+});
+
+export const configuracionInicialSchema = z.object({
+  nombre: texto(120),
+  email: emailSchema,
+  password: passwordSchema,
+  empresa: empresaSchema,
+});
+
+export const loginSchema = z.object({
+  email: emailSchema,
+  password: z.string().min(1, 'Ingresa tu contraseña'),
+});
+
+export const cambiarPasswordSchema = z.object({
+  actual: z.string().min(1),
+  nueva: passwordSchema,
+});
+
+export const rolSchema = z.enum(ROLES);
+
+export const nuevoUsuarioSchema = z.object({
+  nombre: texto(120),
+  email: emailSchema,
+  rol: rolSchema,
+});
+
+export const cambioUsuarioSchema = z
+  .object({
+    rol: rolSchema.optional(),
+    activo: z.boolean().optional(),
+  })
+  .refine((v) => v.rol !== undefined || v.activo !== undefined, 'No hay cambios');

@@ -1,2 +1,123 @@
-# erp
-erp de sistemas 
+# ERP
+
+ERP web para pymes chilenas: contabilidad, recursos humanos, ventas, compras e inventario, con documentos reales que se suben y se descargan.
+
+Se construye por etapas. Esta rama contiene la **etapa 0 (base)**.
+
+## Plan por etapas
+
+| Etapa | Qué incluye | Estado |
+| --- | --- | --- |
+| 0. Base | Acceso con roles, varias empresas, datos de la empresa, usuarios, documentos (subir y descargar), RUT, IVA, auditoría | Lista |
+| 1. Maestros | Clientes, proveedores, productos y bodegas | Pendiente |
+| 2. RR.HH. | Ficha del trabajador, contratos (PDF generado y versión firmada subida), documentos por trabajador, vacaciones | Pendiente |
+| 3. Contabilidad | Plan de cuentas, asientos manuales, libro diario, mayor y balance | Pendiente |
+| 4. Ventas | Cotización, factura, boleta y nota de crédito internas, con PDF y asiento automático | Pendiente |
+| 5. Compras e inventario | Facturas de proveedores, cuentas por pagar, stock por bodega, costo promedio | Pendiente |
+| 6. Remuneraciones | Parámetros del mes (UF, UTM, AFP, salud, impuesto único), liquidación en PDF, centralización contable | Pendiente |
+| 7. Previred, LRE y reportes | Archivo Previred, Libro de Remuneraciones Electrónico, reportes | Pendiente |
+| 8. Facturación electrónica | Emisión de DTE a través de un proveedor autorizado por el SII, en ambiente de pruebas | Pendiente |
+
+Las remuneraciones van después de la ficha del trabajador porque sus reglas cambian seguido (la reforma previsional de agosto de 2026 agregó cotizaciones del empleador y un campo nuevo en Previred).
+
+## Tecnologías
+
+- Frontend: React + TypeScript con Vite y Tailwind CSS (`client/`)
+- Backend: Node.js + Express en TypeScript (`server/`)
+- Base de datos: PostgreSQL con Drizzle ORM (sirve uno local o Supabase)
+- Código común a ambos lados: `shared/` (RUT, IVA, formatos, validaciones)
+- Pruebas: Vitest
+
+## Requisitos
+
+- Node.js 20 o superior
+- Una base PostgreSQL: local, o gratuita en [Supabase](https://supabase.com)
+
+## Instalación
+
+```bash
+npm install
+cp .env.example .env
+```
+
+Completa `.env`:
+
+- `DATABASE_URL`: la conexión a PostgreSQL.
+  - Local: `postgres://usuario:clave@localhost:5432/erp`
+  - Supabase: en tu proyecto, botón **Connect** → copia la cadena URI y reemplaza `[YOUR-PASSWORD]` por la clave de la base. Si tu red no conecta con la conexión directa, usa la del **Session pooler**.
+- `JWT_SECRET`: un texto largo y aleatorio. Puedes generarlo así:
+
+  ```bash
+  node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
+  ```
+
+El archivo `.env` nunca se sube al repositorio (está en `.gitignore`). Este repositorio es público.
+
+## Uso
+
+```bash
+npm run dev
+```
+
+Abre http://localhost:5173. Al arrancar, el servidor crea o actualiza las tablas solo.
+
+La primera vez, la página pide crear la cuenta de administración y los datos de la empresa. Después, desde **Configuración → Usuarios**, puedes agregar personas con rol de ventas o contabilidad; cada una recibe una contraseña temporal que debe cambiar al entrar.
+
+Para producción:
+
+```bash
+npm run build
+npm start
+```
+
+`npm start` sirve la API y la página desde el mismo puerto (`PORT`, por defecto 3000).
+
+## Pruebas
+
+```bash
+npm test
+```
+
+Las pruebas de RUT, IVA, formatos y documentos corren siempre. Las de la API necesitan una base PostgreSQL **vacía y solo para pruebas**, porque la borran entera:
+
+```bash
+TEST_DATABASE_URL=postgres://usuario:clave@localhost:5432/erp_test npm test
+```
+
+## Cambios en la base de datos
+
+1. Edita `server/db/schema.ts`.
+2. Genera la migración: `npm run db:generate`.
+3. Revisa el SQL nuevo en `drizzle/` y súbelo junto al cambio. El servidor lo aplica al arrancar (o a mano con `npm run db:migrate`).
+
+## Reglas que siguen todos los módulos
+
+1. **Varias empresas:** cada tabla de negocio lleva `empresa_id`, y la API filtra siempre por la empresa activa de la sesión, que se comprueba en la base en cada petición.
+2. **Pesos enteros:** los montos se guardan sin decimales, y el IVA (19 %) se calcula solo en `shared/montos.ts`.
+3. **RUT:** se valida con su dígito verificador (módulo 11) en la página y en el servidor, y se guarda como `12345678-5`.
+4. **Asientos cuadrados:** la suma del debe debe ser igual a la del haber (desde la etapa de contabilidad).
+5. **Documentos emitidos no se editan ni se borran:** se corrigen con nota de crédito.
+6. **Auditoría:** las acciones importantes quedan registradas en la tabla `auditoria`.
+
+## Documentos
+
+- Formatos: PDF, PNG, JPG, Word (.docx), Excel (.xlsx), CSV, XML y texto, hasta 10 MB.
+- El servidor revisa que el contenido corresponda a la extensión (un `.pdf` debe ser de verdad un PDF).
+- Se guardan en PostgreSQL, así funcionan en cualquier hosting. Si crecen mucho, se pueden pasar a un almacenamiento de archivos sin cambiar la API.
+- Se descargan siempre como adjunto. Eliminar queda solo para administración.
+
+## Estructura
+
+```
+client/            Página (React)
+  src/pages/       Pantallas
+  src/components/  Menú, formularios y piezas comunes
+server/            API (Express)
+  db/              Esquema y migraciones
+  middleware/      Sesión, empresa activa y roles
+  routes/          Rutas de la API
+  services/        Sesión, auditoría y documentos
+shared/            Código común: RUT, IVA, formatos, validaciones
+drizzle/           Migraciones SQL generadas
+tests/             Pruebas
+```
