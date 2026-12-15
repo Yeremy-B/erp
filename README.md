@@ -13,7 +13,7 @@ Se construye por etapas, en el orden del informe de investigación. Esta rama co
 | 2. Ventas | Cotización, factura, boleta y nota de crédito internas, con PDF y listado a Excel | Lista |
 | 3. Inventario | Bodegas, stock por bodega, inventario inicial desde Excel, ajustes y traspasos, kardex, costo promedio | Lista |
 | 4. Compras | Facturas y notas de crédito de proveedores, pagos, cuentas por pagar, libro de compras a Excel | Lista |
-| 5. Contabilidad | Asientos manuales y automáticos, asientos desde Excel, libro diario, mayor y balance de 8 columnas exportables a Excel | Pendiente |
+| 5. Contabilidad | Asientos manuales y automáticos, asientos desde Excel, libro diario, mayor y balance de 8 columnas exportables a Excel | Lista |
 | 6. Reportes | Libros de compra y venta, cuentas por cobrar y pagar, exportables a Excel | Pendiente |
 | 7. RR.HH. | Ficha del trabajador, contratos (PDF generado y versión firmada subida), documentos por trabajador, vacaciones, portal del trabajador | Pendiente |
 | 8. Remuneraciones | Liquidación en PDF, Previred, Libro de Remuneraciones Electrónico, finiquitos, centralización contable | Pendiente |
@@ -96,7 +96,7 @@ TEST_DATABASE_URL=postgres://usuario:clave@localhost:5432/erp_test npm test
 1. **Varias empresas:** cada tabla de negocio lleva `empresa_id`, y la API filtra siempre por la empresa activa de la sesión, que se comprueba en la base en cada petición.
 2. **Pesos enteros:** los montos se guardan sin decimales, y el IVA (19 %) se calcula solo en `shared/montos.ts`.
 3. **RUT:** se valida con su dígito verificador (módulo 11) en la página y en el servidor, y se guarda como `12345678-5`.
-4. **Asientos cuadrados:** la suma del debe debe ser igual a la del haber (desde la etapa de contabilidad).
+4. **Asientos cuadrados:** la suma del debe es igual a la del haber, en la página y en el servidor.
 5. **Documentos emitidos no se editan ni se borran:** se corrigen con nota de crédito.
 6. **Auditoría:** las acciones importantes quedan registradas en la tabla `auditoria`.
 
@@ -141,6 +141,25 @@ TEST_DATABASE_URL=postgres://usuario:clave@localhost:5432/erp_test npm test
 - **Libro de compras a Excel** con filtros; las notas de crédito van en negativo y los anulados en cero.
 - **Archivos del proveedor:** el PDF o XML se adjunta en la misma compra y queda también en Documentos.
 - Registran, anulan y pagan administración y contabilidad; ventas solo consulta.
+
+## Contabilidad
+
+- **Asientos manuales:** fecha, glosa y líneas con cuenta, detalle, debe y haber. Solo cuentas imputables y activas. El número es correlativo por año y no se repite. La pantalla muestra lo que falta para cuadrar y no deja guardar un asiento descuadrado.
+- **Corregir y anular:** un asiento manual se corrige conservando su número; uno anulado queda en el libro diario con su motivo y deja de sumar. Todo queda en la auditoría.
+- **Asientos desde Excel** (Asiento, Fecha, Glosa, Cuenta, Detalle, Debe, Haber): las filas con el mismo número forman un asiento. Se revisa antes de guardar, con los errores por fila, y se guarda todo o nada. Cada asiento recibe el número que le toca en el sistema.
+- **Centralización mensual:** un asiento por mes y tipo, con fecha del último día del mes:
+  - Ventas: clientes contra ventas e IVA débito; las notas de crédito restan.
+  - Compras: proveedores contra mercaderías (lo que entró a bodega), gastos (el resto) e IVA crédito.
+  - Pagos a proveedores: contra caja (efectivo) o banco (lo demás).
+  - Costo de ventas: costo promedio de lo vendido contra mercaderías.
+
+  Si después cambian los documentos del mes, la pantalla lo avisa y al volver a centralizar el asiento se reemplaza con el mismo número. Un asiento centralizado no se edita a mano.
+- **Cuentas de integración:** las cuentas que usa la centralización se eligen una vez; el sistema sugiere las del plan base.
+- **Lo que va con asiento manual:** la apertura del año, el inventario inicial y los ajustes de inventario (mermas, entradas sin factura), las remuneraciones hasta su etapa y cualquier otro movimiento sin documento en el sistema.
+- **Libro mayor** por cuenta con saldo anterior y saldo después de cada movimiento. Las cuentas de resultado parten de cero cada 1 de enero.
+- **Balance de 8 columnas** con la utilidad o pérdida del período, para cualquier rango de fechas.
+- **Excel:** libro diario, mayor y balance se descargan en `.xlsx`.
+- Contabilidad la ven y usan administración y contabilidad. Una cuenta con movimientos no se borra ni deja de ser imputable: se desactiva.
 
 ## Documentos
 

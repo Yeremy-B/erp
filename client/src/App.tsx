@@ -1,7 +1,7 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useSesion } from './sesion.tsx';
 import { Layout } from './components/Layout.tsx';
-import { PantallaCentrada, Cargando } from './components/ui.tsx';
+import { Aviso, PantallaCentrada, Cargando } from './components/ui.tsx';
 import {
   CambiarPassword,
   ConfiguracionInicial,
@@ -25,10 +25,12 @@ import { KardexProducto } from './pages/inventario/Kardex.tsx';
 import { Compras } from './pages/compras/Compras.tsx';
 import { NuevaCompra } from './pages/compras/NuevaCompra.tsx';
 import { DetalleCompra } from './pages/compras/DetalleCompra.tsx';
+import { Contabilidad } from './pages/contabilidad/Contabilidad.tsx';
+import { NuevoAsiento } from './pages/contabilidad/NuevoAsiento.tsx';
+import { DetalleAsiento } from './pages/contabilidad/DetalleAsiento.tsx';
 
 const PROXIMOS: [string, string][] = [
   ['/rrhh', 'Recursos humanos'],
-  ['/contabilidad', 'Contabilidad'],
   ['/reportes', 'Reportes'],
 ];
 
@@ -51,6 +53,7 @@ export function App() {
   if (!sesion.empresaActiva) return <ElegirEmpresa />;
 
   const esAdmin = sesion.empresaActiva.rol === 'administrador';
+  const puedeContabilidad = esAdmin || sesion.empresaActiva.rol === 'contabilidad';
   return (
     <Routes>
       <Route element={<Layout />}>
@@ -68,6 +71,9 @@ export function App() {
         <Route path="compras" element={<Compras />} />
         <Route path="compras/nueva" element={<NuevaCompra key={location.search} />} />
         <Route path="compras/:id" element={<DetalleCompra />} />
+        <Route path="contabilidad" element={puedeContabilidad ? <Contabilidad /> : <SinAcceso />} />
+        <Route path="contabilidad/asientos/nuevo" element={puedeContabilidad ? <NuevoAsiento key={location.search} /> : <SinAcceso />} />
+        <Route path="contabilidad/asientos/:id" element={puedeContabilidad ? <DetalleAsiento /> : <SinAcceso />} />
         {PROXIMOS.map(([ruta, titulo]) => (
           <Route key={ruta} path={ruta} element={<Proximamente titulo={titulo} />} />
         ))}
@@ -78,4 +84,8 @@ export function App() {
       </Route>
     </Routes>
   );
+}
+
+function SinAcceso() {
+  return <Aviso tipo="info">Tu rol en esta empresa no tiene acceso a esta sección. Pídeselo a un administrador.</Aviso>;
 }

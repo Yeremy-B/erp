@@ -22,8 +22,8 @@ export interface DefinicionImportacion<C extends string, T> {
   campos: Record<C, CampoImportacion>;
   /** Interpreta una fila. `celda` da el valor de una columna, o undefined si el Excel no la trae. */
   leerFila(celda: (campo: C) => unknown): { dato: T } | { error: string };
-  /** Clave que no se puede repetir dentro del archivo (código, RUT...). */
-  clave(dato: T): string;
+  /** Clave que no se puede repetir dentro del archivo (código, RUT...). Sin ella, no se revisan repetidos. */
+  clave?(dato: T): string;
   /** Cómo se llama la clave en los mensajes ("el código", "el RUT"). */
   nombreClave: string;
 }
@@ -89,13 +89,15 @@ export async function leerImportacion<C extends string, T>(
       agregarError({ fila: numero, error: leida.error });
       continue;
     }
-    const clave = def.clave(leida.dato);
-    const anterior = vistas.get(clave);
-    if (anterior !== undefined) {
-      agregarError({ fila: numero, error: `${def.nombreClave} ${clave} ya viene en la fila ${anterior}` });
-      continue;
+    if (def.clave) {
+      const clave = def.clave(leida.dato);
+      const anterior = vistas.get(clave);
+      if (anterior !== undefined) {
+        agregarError({ fila: numero, error: `${def.nombreClave} ${clave} ya viene en la fila ${anterior}` });
+        continue;
+      }
+      vistas.set(clave, numero);
     }
-    vistas.set(clave, numero);
     filas.push({ fila: numero, dato: leida.dato });
   }
 

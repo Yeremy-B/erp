@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useSesion } from '../sesion.tsx';
-import { NOMBRE_ROL } from '../../../shared/roles.ts';
+import { NOMBRE_ROL, type Rol } from '../../../shared/roles.ts';
 import { mensajeDeError } from '../api.ts';
 
 interface Enlace {
   a: string;
   texto: string;
   soloAdmin?: boolean;
+  /** Si está, solo estos roles ven el enlace. */
+  roles?: Rol[];
 }
 
 const MENU: { titulo?: string; enlaces: Enlace[] }[] = [
@@ -27,7 +29,7 @@ const MENU: { titulo?: string; enlaces: Enlace[] }[] = [
       { a: '/ventas', texto: 'Ventas' },
       { a: '/inventario', texto: 'Inventario' },
       { a: '/compras', texto: 'Compras' },
-      { a: '/contabilidad', texto: 'Contabilidad' },
+      { a: '/contabilidad', texto: 'Contabilidad', roles: ['administrador', 'contabilidad'] },
       { a: '/reportes', texto: 'Reportes' },
       { a: '/rrhh', texto: 'Recursos humanos' },
     ],
@@ -63,7 +65,7 @@ export function Layout() {
               )}
               <ul className="space-y-0.5">
                 {grupo.enlaces
-                  .filter((e) => !e.soloAdmin || esAdmin)
+                  .filter((e) => (!e.soloAdmin || esAdmin) && (!e.roles || e.roles.includes(sesion.empresaActiva!.rol)))
                   .map((e) => (
                     <li key={e.a}>
                       <NavLink

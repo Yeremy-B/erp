@@ -1,8 +1,8 @@
 import { Router } from 'express';
 import { and, eq, sql } from 'drizzle-orm';
 import { obtenerDb } from '../db/index.ts';
-import { cuentas } from '../db/schema.ts';
-import { esDuplicado } from '../db/errores.ts';
+import { asientoLineas, cuentas } from '../db/schema.ts';
+import { esDuplicado, estaEnUso } from '../db/errores.ts';
 import { requireRol } from '../middleware/auth.ts';
 import { registrarAuditoria } from '../services/auditoria.ts';
 import { crearXlsx, enviarXlsx, hoyEnChile } from '../services/excel.ts';
@@ -236,6 +236,18 @@ rutasCuentas.put('/:id', puedeEditar, async (req, res) => {
   if (!id) return res.status(400).json({ error: 'Cuenta no válida' });
   const datos = validar(cuentaSchema, req.body, res);
   if (!datos) return;
+  if (!datos.imputable) {
+    const [usada] = await obtenerDb()
+      .select({ id: asientoLineas.id })
+      .from(asientoLineas)
+      .where(and(eq(asientoLineas.cuentaId, id), eq(asientoLineas.empresaId, req.empresaId!)))
+      .limit(1);
+    if (usada) {
+      return res
+        .status(409)
+        .json({ error: 'La cuenta tiene movimientos contables, así que debe seguir siendo imputable', campo: 'imputable' });
+    }
+  }
   try {
     const [cuenta] = await obtenerDb()
       .update(cuentas)
@@ -259,16 +271,26 @@ rutasCuentas.put('/:id', puedeEditar, async (req, res) => {
 });
 
 /**
- * Borrar una cuenta. Cuando exista contabilidad, una cuenta con movimientos no se podrá
- * borrar (la base lo impide); se desactiva en su lugar.
+ * Borrar una cuenta. Una cuenta con movimientos contables o elegida en la configuración
+ * de la centralización no se puede borrar (la base lo impide); se desactiva en su lugar.
  */
 rutasCuentas.delete('/:id', puedeEditar, async (req, res) => {
   const id = idDeRuta(req.params.id);
   if (!id) return res.status(400).json({ error: 'Cuenta no válida' });
-  const [borrada] = await obtenerDb()
-    .delete(cuentas)
-    .where(and(eq(cuentas.id, id), eq(cuentas.empresaId, req.empresaId!)))
-    .returning({ id: cuentas.id, codigo: cuentas.codigo, nombre: cuentas.nombre });
+  let borrada: { id: number; codigo: string; nombre: string } | undefined;
+  try {
+    [borrada] = await obtenerDb()
+      .delete(cuentas)
+      .where(and(eq(cuentas.id, id), eq(cuentas.empresaId, req.empresaId!)))
+      .returning({ id: cuentas.id, codigo: cuentas.codigo, nombre: cuentas.nombre });
+  } catch (e) {
+    if (estaEnUso(e)) {
+      return res.status(409).json({
+        error: 'La cuenta tiene movimientos contables o está en la configuración contable. Desactívala en vez de borrarla.',
+      });
+    }
+    throw e;
+  }
   if (!borrada) return res.status(404).json({ error: 'Cuenta no encontrada' });
   await registrarAuditoria({
     empresaId: req.empresaId,

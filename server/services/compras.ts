@@ -40,11 +40,17 @@ async function bloquearCompras(tx: Tx, empresaId: number): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(3003, ${empresaId})`);
 }
 
+/*
+ * En las subconsultas la factura se nombra "documentos_compra"."id", con la tabla escrita:
+ * drizzle a veces escribe las columnas sin tabla, y dentro de la subconsulta un "id" suelto
+ * sería el de la nota o el del pago.
+ */
+
 /** Total de notas de crédito registradas sobre una factura de compra. */
-const sumaNotasCredito = sql<number>`(select coalesce(sum(nc.total), 0) from documentos_compra nc where nc.referencia_id = ${documentosCompra.id} and nc.estado = 'registrado' and nc.tipo = 'nota_credito')`.mapWith(Number);
+const sumaNotasCredito = sql<number>`(select coalesce(sum(nc.total), 0) from documentos_compra nc where nc.referencia_id = "documentos_compra"."id" and nc.estado = 'registrado' and nc.tipo = 'nota_credito')`.mapWith(Number);
 
 /** Total pagado de una factura de compra. */
-const sumaPagos = sql<number>`(select coalesce(sum(p.monto), 0) from pagos_compra p where p.documento_id = ${documentosCompra.id})`.mapWith(Number);
+const sumaPagos = sql<number>`(select coalesce(sum(p.monto), 0) from pagos_compra p where p.documento_id = "documentos_compra"."id")`.mapWith(Number);
 
 /**
  * Saldo por pagar: en una factura registrada, total menos notas de crédito y pagos.

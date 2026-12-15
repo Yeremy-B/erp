@@ -36,6 +36,13 @@
       "when": 1797365978285,
       "tag": "0004_compras",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797366719293,
+      "tag": "0005_contabilidad",
+      "breakpoints": true
     }
   ]
 }

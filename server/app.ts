@@ -6,7 +6,7 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import { variablesFaltantes } from './env.ts';
-import { requireAuth, requireEmpresa } from './middleware/auth.ts';
+import { requireAuth, requireEmpresa, requireRol } from './middleware/auth.ts';
 import { rutasEstado } from './routes/estado.ts';
 import { rutasAuth } from './routes/auth.ts';
 import { rutasEmpresa } from './routes/empresa.ts';
@@ -18,6 +18,7 @@ import { rutasProductos } from './routes/productos.ts';
 import { rutasVentas } from './routes/ventas.ts';
 import { rutasInventario } from './routes/inventario.ts';
 import { rutasCompras } from './routes/compras.ts';
+import { rutasContabilidad } from './routes/contabilidad.ts';
 
 const carpetaCliente = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist/client');
 
@@ -66,6 +67,7 @@ export function crearApp(opciones: OpcionesApp = {}) {
   app.use('/api/ventas', requireAuth, requireEmpresa, rutasVentas);
   app.use('/api/inventario', requireAuth, requireEmpresa, rutasInventario);
   app.use('/api/compras', requireAuth, requireEmpresa, rutasCompras);
+  app.use('/api/contabilidad', requireAuth, requireEmpresa, requireRol('administrador', 'contabilidad'), rutasContabilidad);
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Ruta no encontrada' }));
 

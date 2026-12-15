@@ -19,7 +19,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { ROLES } from '../../shared/roles.ts';
-import { TIPOS_CUENTA } from '../../shared/contabilidad.ts';
+import { ESTADOS_ASIENTO, ORIGENES_ASIENTO, TIPOS_CUENTA } from '../../shared/contabilidad.ts';
 import { TIPOS_PRODUCTO } from '../../shared/maestros.ts';
 import { ESTADOS_DOCUMENTO_VENTA, TIPOS_DOCUMENTO_VENTA } from '../../shared/ventas.ts';
 import { TIPOS_MOVIMIENTO } from '../../shared/inventario.ts';
@@ -469,3 +469,85 @@ export const pagosCompra = pgTable(
   },
   (t) => [index('pagos_compra_documento_idx').on(t.documentoId), index('pagos_compra_fecha_idx').on(t.empresaId, t.fecha)],
 );
+
+// ─── Contabilidad ────────────────────────────────────────────────────────────
+
+export const origenAsientoEnum = pgEnum('origen_asiento', ORIGENES_ASIENTO);
+export const estadoAsientoEnum = pgEnum('estado_asiento', ESTADOS_ASIENTO);
+
+/**
+ * Libro diario. El número es correlativo por empresa y año. Un asiento anulado conserva su
+ * número y deja de sumar en los libros. Los asientos de centralización llevan una clave
+ * ("ventas:2026-12") para que al volver a centralizar ese mes se reemplacen y no se dupliquen.
+ */
+export const asientos = pgTable(
+  'asientos',
+  {
+    id: serial('id').primaryKey(),
+    empresaId: integer('empresa_id')
+      .notNull()
+      .references(() => empresas.id, { onDelete: 'cascade' }),
+    anio: integer('anio').notNull(),
+    numero: integer('numero').notNull(),
+    fecha: date('fecha', { mode: 'string' }).notNull(),
+    glosa: varchar('glosa', { length: 200 }).notNull(),
+    origen: origenAsientoEnum('origen').notNull(),
+    estado: estadoAsientoEnum('estado').notNull().default('vigente'),
+    centralizacion: varchar('centralizacion', { length: 40 }),
+    creadoPor: integer('creado_por').references(() => usuarios.id, { onDelete: 'set null' }),
+    creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
+    editadoPor: integer('editado_por').references(() => usuarios.id, { onDelete: 'set null' }),
+    editadoEn: timestamp('editado_en', { withTimezone: true }),
+    anuladoPor: integer('anulado_por').references(() => usuarios.id, { onDelete: 'set null' }),
+    anuladoEn: timestamp('anulado_en', { withTimezone: true }),
+    motivoAnulacion: varchar('motivo_anulacion', { length: 200 }),
+  },
+  (t) => [
+    uniqueIndex('asientos_numero_uq').on(t.empresaId, t.anio, t.numero),
+    uniqueIndex('asientos_centralizacion_uq')
+      .on(t.empresaId, t.centralizacion)
+      .where(sql`${t.estado} = 'vigente' and ${t.centralizacion} is not null`),
+    index('asientos_fecha_idx').on(t.empresaId, t.fecha),
+  ],
+);
+
+export const asientoLineas = pgTable(
+  'asiento_lineas',
+  {
+    id: serial('id').primaryKey(),
+    asientoId: integer('asiento_id')
+      .notNull()
+      .references(() => asientos.id, { onDelete: 'cascade' }),
+    empresaId: integer('empresa_id')
+      .notNull()
+      .references(() => empresas.id, { onDelete: 'cascade' }),
+    orden: integer('orden').notNull(),
+    cuentaId: integer('cuenta_id')
+      .notNull()
+      .references(() => cuentas.id, { onDelete: 'restrict' }),
+    debe: bigint('debe', { mode: 'number' }).notNull().default(0),
+    haber: bigint('haber', { mode: 'number' }).notNull().default(0),
+    detalle: varchar('detalle', { length: 200 }),
+  },
+  (t) => [index('asiento_lineas_asiento_idx').on(t.asientoId), index('asiento_lineas_cuenta_idx').on(t.empresaId, t.cuentaId)],
+);
+
+const cuentaIntegracion = (nombre: string) => integer(nombre).references(() => cuentas.id, { onDelete: 'restrict' });
+
+/** Cuentas que usa la centralización de cada empresa. */
+export const configuracionContable = pgTable('configuracion_contable', {
+  empresaId: integer('empresa_id')
+    .primaryKey()
+    .references(() => empresas.id, { onDelete: 'cascade' }),
+  clientes: cuentaIntegracion('cuenta_clientes'),
+  ventas: cuentaIntegracion('cuenta_ventas'),
+  ivaDebito: cuentaIntegracion('cuenta_iva_debito'),
+  proveedores: cuentaIntegracion('cuenta_proveedores'),
+  mercaderias: cuentaIntegracion('cuenta_mercaderias'),
+  gastos: cuentaIntegracion('cuenta_gastos'),
+  ivaCredito: cuentaIntegracion('cuenta_iva_credito'),
+  costoVentas: cuentaIntegracion('cuenta_costo_ventas'),
+  banco: cuentaIntegracion('cuenta_banco'),
+  caja: cuentaIntegracion('cuenta_caja'),
+  actualizadoEn: timestamp('actualizado_en', { withTimezone: true }).notNull().defaultNow(),
+});

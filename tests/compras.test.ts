@@ -160,6 +160,13 @@ describe.skipIf(!URL_PRUEBAS)('Compras en la API', () => {
     expect(await stock()).toEqual({ cantidad: 16, valor: 78400 });
     const fact = (await admin.get(`/api/compras/${facturaId}`)).body;
     expect(fact).toMatchObject({ totalNotasCredito: 23324, totalPagado: 20000, saldo: 85114 - 23324 - 20000 });
+    // El listado y el tope de los pagos usan el mismo saldo, con notas de crédito y pagos.
+    const enLista = ((await admin.get('/api/compras?buscar=5521')).body as { id: number; saldo: number }[]).find((d) => d.id === facturaId);
+    expect(enLista?.saldo).toBe(fact.saldo);
+    const sobrePago = await contador
+      .post(`/api/compras/${facturaId}/pagos`)
+      .send({ fecha: '2026-12-10', monto: fact.saldo + 1, medio: 'transferencia' });
+    expect(sobrePago.status).toBe(409);
     expect((await nc(2, 7)).status).toBe(409);
     // Una rebaja de precio no mueve stock, pero no puede superar lo que queda de la factura.
     expect((await nc(3, 100, 1000, false)).status).toBe(409);
