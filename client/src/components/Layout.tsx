@@ -32,6 +32,7 @@ const MENU: { titulo?: string; enlaces: Enlace[] }[] = [
       { a: '/contabilidad', texto: 'Contabilidad', roles: ['administrador', 'contabilidad'] },
       { a: '/reportes', texto: 'Reportes' },
       { a: '/rrhh', texto: 'Recursos humanos', roles: ['administrador', 'rrhh'] },
+      { a: '/remuneraciones', texto: 'Remuneraciones', roles: ['administrador', 'rrhh'] },
     ],
   },
   {

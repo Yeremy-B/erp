@@ -31,6 +31,7 @@ import { DetalleAsiento } from './pages/contabilidad/DetalleAsiento.tsx';
 import { Reportes } from './pages/reportes/Reportes.tsx';
 import { Trabajadores } from './pages/rrhh/Trabajadores.tsx';
 import { FichaTrabajador } from './pages/rrhh/FichaTrabajador.tsx';
+import { Remuneraciones } from './pages/rrhh/Remuneraciones.tsx';
 import { Portal } from './pages/portal/Portal.tsx';
 
 export function App() {
@@ -91,6 +92,7 @@ export function App() {
         <Route path="reportes" element={<Reportes contable={puedeContabilidad} />} />
         <Route path="rrhh" element={puedeRrhh ? <Trabajadores /> : <SinAcceso />} />
         <Route path="rrhh/:id" element={puedeRrhh ? <FichaTrabajador key={location.pathname} /> : <SinAcceso />} />
+        <Route path="remuneraciones" element={puedeRrhh ? <Remuneraciones /> : <SinAcceso />} />
         {sesion.empresaActiva.esTrabajador && <Route path="mi-portal" element={<Portal />} />}
         <Route path="configuracion/empresa" element={esAdmin ? <MiEmpresa /> : <Navigate to="/" />} />
         <Route path="configuracion/usuarios" element={esAdmin ? <Usuarios /> : <Navigate to="/" />} />

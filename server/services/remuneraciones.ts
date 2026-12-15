@@ -216,7 +216,7 @@ export function pdfLiquidacion(empresa: Empresa, t: Trabajador, c: Contrato, l: 
 
   pdf.fillColor(GRIS).font('Helvetica').fontSize(8);
   pdf.text(
-    `Base tributable ${formatearPesos(calc.baseTributable)}. UF ${String(l.parametros.uf).replace('.', ',')} y UTM ${formatearPesos(l.parametros.utm)} del período. ` +
+    `Base tributable ${formatearPesos(calc.baseTributable)}. UF ${l.parametros.uf.toLocaleString('es-CL')} y UTM ${formatearPesos(l.parametros.utm)} del período. ` +
       `Aportes del empleador, que no se descuentan al trabajador: ${calc.aportesEmpleador.map((a) => `${a.concepto} ${formatearPesos(a.monto)}`).join('; ')}.`,
     izq,
     pdf.y,

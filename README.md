@@ -16,7 +16,7 @@ Se construye por etapas, en el orden del informe de investigación. Esta rama co
 | 5. Contabilidad | Asientos manuales y automáticos, asientos desde Excel, libro diario, mayor y balance de 8 columnas exportables a Excel | Lista |
 | 6. Reportes | Cobros de facturas, libros de compra y venta, IVA mensual, por cobrar y por pagar por antigüedad, estado de resultados y balance general, todo exportable a Excel | Lista |
 | 7. RR.HH. | Ficha del trabajador, contratos (PDF generado y versión firmada subida), documentos por trabajador, vacaciones, portal del trabajador | Lista |
-| 8. Remuneraciones | Liquidación en PDF, Previred, Libro de Remuneraciones Electrónico, finiquitos, centralización contable | Pendiente |
+| 8. Remuneraciones | Liquidación en PDF, Previred, Libro de Remuneraciones Electrónico, finiquitos, centralización contable | En curso |
 | 9. Facturación electrónica | Emisión de DTE a través de un proveedor autorizado por el SII, en ambiente de pruebas | Pendiente |
 
 Las remuneraciones van al final porque sus reglas cambian seguido (la reforma previsional de agosto de 2026 agregó cotizaciones del empleador y un campo nuevo en Previred).
@@ -155,10 +155,11 @@ TEST_DATABASE_URL=postgres://usuario:clave@localhost:5432/erp_test npm test
   - Cobros a clientes: caja (efectivo) o banco contra clientes. Las boletas entran a caja el mismo mes.
   - Pagos a proveedores: contra caja (efectivo) o banco (lo demás).
   - Costo de ventas: costo promedio de lo vendido contra mercaderías, más los ajustes de lo vendido sin stock.
+  - Remuneraciones: de las liquidaciones emitidas, gasto en remuneraciones y leyes sociales contra remuneraciones por pagar (líquido), leyes sociales por pagar (cotizaciones y aportes, menos la asignación familiar), impuesto único por pagar y anticipos.
 
   Si después cambian los documentos del mes, la pantalla lo avisa y al volver a centralizar el asiento se reemplaza con el mismo número. Un asiento centralizado no se edita a mano.
 - **Cuentas de integración:** las cuentas que usa la centralización se eligen una vez; el sistema sugiere las del plan base.
-- **Lo que va con asiento manual:** la apertura del año, el inventario inicial y los ajustes de inventario (mermas, entradas sin factura), las remuneraciones hasta su etapa y cualquier otro movimiento sin documento en el sistema.
+- **Lo que va con asiento manual:** la apertura del año, el inventario inicial y los ajustes de inventario (mermas, entradas sin factura), el pago de sueldos y cotizaciones, y cualquier otro movimiento sin documento en el sistema.
 - **Libro mayor** por cuenta con saldo anterior y saldo después de cada movimiento. Las cuentas de resultado parten de cero cada 1 de enero.
 - **Balance de 8 columnas** con la utilidad o pérdida del período, para cualquier rango de fechas.
 - **Excel:** libro diario, mayor y balance se descargan en `.xlsx`.
@@ -179,9 +180,18 @@ TEST_DATABASE_URL=postgres://usuario:clave@localhost:5432/erp_test npm test
 - **Contratos:** se arman en el sistema y se descargan en PDF con las cláusulas del art. 10 del Código del Trabajo. Es un modelo: hay que revisarlo antes de firmar. Mientras está en borrador se puede editar y el PDF lo dice en rojo. Al marcarlo vigente, el contrato anterior termina y el cargo de la ficha se actualiza. La versión firmada se sube y queda junto al contrato. Avisa si la jornada pasa el máximo legal (42 horas desde abril de 2026, 40 desde abril de 2028).
 - **Documentos por trabajador** (liquidaciones, certificados, anexos, licencias…). Al subir uno se elige si el trabajador lo ve en su portal. No aparecen en la sección general de Documentos.
 - **Vacaciones:** 1,25 días hábiles por mes completo trabajado, sin contar sábados, domingos ni feriados. RR.HH. las registra (aprobadas o por aprobar) y aprueba o rechaza las que piden los trabajadores. Las aprobadas tienen comprobante en PDF. El **feriado progresivo** no se calcula solo: se suma con el ajuste de días cuando el trabajador acredita sus años. **La lista de feriados está en `shared/rrhh.ts` y hay que actualizarla cada año.**
-- **Desvincular** guarda la fecha y la causal, termina los contratos vigentes y suspende el acceso al portal. Se puede reincorporar. El finiquito llega con remuneraciones.
+- **Desvincular** guarda la fecha y la causal, termina los contratos vigentes y suspende el acceso al portal. Se puede reincorporar. El finiquito llega con el resto de remuneraciones.
 - **Portal del trabajador:** desde la ficha se le da acceso con su email. Si no tenía cuenta, se crea con una contraseña temporal que se muestra una sola vez. El trabajador ve sus datos, sus contratos, los documentos visibles para él y su saldo de vacaciones, y pide vacaciones (no más que su saldo). No ve nada más del sistema.
 - **Roles:** RR.HH. lo ven administración y el rol "Recursos humanos". Las fichas no las ven ventas ni contabilidad. Un usuario interno que además tiene ficha ve "Mi portal" en el menú.
+
+## Remuneraciones
+
+- **Parámetros del mes:** UF, UTM, ingreso mínimo, topes imponibles, tasa de cada AFP, SIS, aportes de la reforma previsional, seguro de cesantía, mutual y tramos de asignación familiar. Se guardan por mes. El primer mes parte con los indicadores de Previred de noviembre de 2026 y cada mes nuevo copia los del último guardado. **Hay que revisarlos cada mes con los indicadores que publica Previred antes de calcular.** No se calcula nada sin guardarlos.
+- **Liquidaciones:** "Generar borradores" crea una por trabajador con contrato en el mes, con los días que corresponden (30 si trabajó el mes completo; los días calendario si entró o salió a mitad de mes). En cada borrador se ajustan días, horas extra, bonos (imponibles o no) y otros descuentos.
+- **Cálculo:** sueldo proporcional, horas extra con 50 % de recargo, gratificación del art. 50 con tope de 4,75 ingresos mínimos al año, colación y movilización, asignación familiar según tramo, AFP y salud con tope de 90 UF, adicional del plan de isapre, seguro de cesantía con tope de 135,2 UF (el trabajador solo con contrato indefinido), impuesto único con la tabla en UTM y aportes del empleador. Avisa si el sueldo queda bajo el mínimo, si falta la AFP o el plan de isapre, y si los otros descuentos pasan del 15 %.
+- **Emitir** fija la liquidación, guarda el PDF en los documentos del trabajador y lo deja visible en su portal. Una emitida no se edita: se anula con motivo (sale del portal y de la centralización) y se hace otra.
+- **Libro de remuneraciones** del mes en Excel, con totales.
+- **No considera todavía:** pensionados ni mayores de 65 años, licencias médicas, el seguro de cesantía después de 11 años de contrato, semana corrida ni la reliquidación de la asignación familiar con el tramo que informa el IPS. Esos casos se ajustan a mano. **Cada liquidación es un cálculo para revisar**, no reemplaza la revisión de quien lleva las remuneraciones.
 
 ## Documentos
 
