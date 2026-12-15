@@ -81,13 +81,13 @@ const textoOpcional = (max: number) =>
     .nullable()
     .transform((v) => (v ? v : null));
 
-const fechaSchema = z
+export const fechaSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'La fecha no es válida')
   .refine((v) => !Number.isNaN(new Date(`${v}T00:00:00Z`).getTime()) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v), 'La fecha no es válida');
 
 /** True si la línea tiene números con los que se puede calcular su monto. */
-function lineaCalculable(l: { cantidad: unknown; precioUnitario: unknown; descuento?: unknown }): boolean {
+export function lineaCalculable(l: { cantidad: unknown; precioUnitario: unknown; descuento?: unknown }): boolean {
   return (
     typeof l.cantidad === 'number' &&
     l.cantidad > 0 &&

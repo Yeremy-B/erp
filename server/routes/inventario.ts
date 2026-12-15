@@ -209,6 +209,7 @@ const columnasMovimiento = {
   cantidad: movimientosInventario.cantidad,
   costo: movimientosInventario.costo,
   documentoVentaId: movimientosInventario.documentoVentaId,
+  documentoCompraId: movimientosInventario.documentoCompraId,
   nota: movimientosInventario.nota,
 };
 

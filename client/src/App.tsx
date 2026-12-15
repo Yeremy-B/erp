@@ -22,11 +22,13 @@ import { NuevoDocumento } from './pages/ventas/NuevoDocumento.tsx';
 import { DetalleDocumento } from './pages/ventas/DetalleDocumento.tsx';
 import { Inventario } from './pages/inventario/Inventario.tsx';
 import { KardexProducto } from './pages/inventario/Kardex.tsx';
+import { Compras } from './pages/compras/Compras.tsx';
+import { NuevaCompra } from './pages/compras/NuevaCompra.tsx';
+import { DetalleCompra } from './pages/compras/DetalleCompra.tsx';
 
 const PROXIMOS: [string, string][] = [
   ['/rrhh', 'Recursos humanos'],
   ['/contabilidad', 'Contabilidad'],
-  ['/compras', 'Compras'],
   ['/reportes', 'Reportes'],
 ];
 
@@ -63,6 +65,9 @@ export function App() {
         <Route path="ventas/:id" element={<DetalleDocumento />} />
         <Route path="inventario" element={<Inventario />} />
         <Route path="inventario/kardex/:productoId" element={<KardexProducto />} />
+        <Route path="compras" element={<Compras />} />
+        <Route path="compras/nueva" element={<NuevaCompra key={location.search} />} />
+        <Route path="compras/:id" element={<DetalleCompra />} />
         {PROXIMOS.map(([ruta, titulo]) => (
           <Route key={ruta} path={ruta} element={<Proximamente titulo={titulo} />} />
         ))}

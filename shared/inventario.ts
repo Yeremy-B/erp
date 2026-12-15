@@ -14,6 +14,9 @@ export const TIPOS_MOVIMIENTO = [
   'traspaso_entrada',
   'venta',
   'devolucion_venta',
+  'compra',
+  'devolucion_compra',
+  'anulacion_compra',
 ] as const;
 export type TipoMovimiento = (typeof TIPOS_MOVIMIENTO)[number];
 
@@ -25,6 +28,9 @@ export const NOMBRE_TIPO_MOVIMIENTO: Record<TipoMovimiento, string> = {
   traspaso_entrada: 'Traspaso desde otra bodega',
   venta: 'Venta',
   devolucion_venta: 'Devolución de venta',
+  compra: 'Compra',
+  devolucion_compra: 'Devolución a proveedor',
+  anulacion_compra: 'Anulación de compra',
 };
 
 /** Movimientos que una persona registra a mano. Los demás nacen de otros documentos. */

@@ -17,11 +17,13 @@ import {
   numeric,
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 import { ROLES } from '../../shared/roles.ts';
 import { TIPOS_CUENTA } from '../../shared/contabilidad.ts';
 import { TIPOS_PRODUCTO } from '../../shared/maestros.ts';
 import { ESTADOS_DOCUMENTO_VENTA, TIPOS_DOCUMENTO_VENTA } from '../../shared/ventas.ts';
 import { TIPOS_MOVIMIENTO } from '../../shared/inventario.ts';
+import { ESTADOS_DOCUMENTO_COMPRA, MEDIOS_PAGO, TIPOS_DOCUMENTO_COMPRA } from '../../shared/compras.ts';
 
 /**
  * Regla para todos los módulos que vienen: cada tabla de negocio lleva empresa_id,
@@ -358,6 +360,7 @@ export const movimientosInventario = pgTable(
     /** Valor en pesos del movimiento, con el mismo signo que la cantidad. */
     costo: bigint('costo', { mode: 'number' }).notNull(),
     documentoVentaId: integer('documento_venta_id').references(() => documentosVenta.id, { onDelete: 'restrict' }),
+    documentoCompraId: integer('documento_compra_id').references((): AnyPgColumn => documentosCompra.id, { onDelete: 'restrict' }),
     nota: varchar('nota', { length: 200 }),
     creadoPor: integer('creado_por').references(() => usuarios.id, { onDelete: 'set null' }),
     creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
@@ -366,5 +369,103 @@ export const movimientosInventario = pgTable(
     index('movimientos_producto_idx').on(t.empresaId, t.productoId, t.fecha),
     index('movimientos_bodega_idx').on(t.empresaId, t.bodegaId, t.fecha),
     index('movimientos_documento_venta_idx').on(t.documentoVentaId),
+    index('movimientos_documento_compra_idx').on(t.documentoCompraId),
   ],
+);
+
+// ─── Compras ─────────────────────────────────────────────────────────────────
+
+export const tipoDocumentoCompraEnum = pgEnum('tipo_documento_compra', TIPOS_DOCUMENTO_COMPRA);
+export const estadoDocumentoCompraEnum = pgEnum('estado_documento_compra', ESTADOS_DOCUMENTO_COMPRA);
+export const medioPagoEnum = pgEnum('medio_pago', MEDIOS_PAGO);
+
+/**
+ * Facturas y notas de crédito recibidas de proveedores. El folio es el del proveedor; no se
+ * puede registrar dos veces el mismo documento del mismo proveedor (salvo que el primero
+ * esté anulado). Un documento registrado no se edita: se anula y se vuelve a registrar.
+ */
+export const documentosCompra = pgTable(
+  'documentos_compra',
+  {
+    id: serial('id').primaryKey(),
+    empresaId: integer('empresa_id')
+      .notNull()
+      .references(() => empresas.id, { onDelete: 'cascade' }),
+    tipo: tipoDocumentoCompraEnum('tipo').notNull(),
+    folio: bigint('folio', { mode: 'number' }).notNull(),
+    estado: estadoDocumentoCompraEnum('estado').notNull().default('registrado'),
+    fecha: date('fecha', { mode: 'string' }).notNull(),
+    fechaVencimiento: date('fecha_vencimiento', { mode: 'string' }),
+    terceroId: integer('tercero_id')
+      .notNull()
+      .references(() => terceros.id, { onDelete: 'restrict' }),
+    proveedorRut: varchar('proveedor_rut', { length: 12 }).notNull(),
+    proveedorRazonSocial: varchar('proveedor_razon_social', { length: 200 }).notNull(),
+    neto: bigint('neto', { mode: 'number' }).notNull(),
+    exento: bigint('exento', { mode: 'number' }).notNull(),
+    iva: bigint('iva', { mode: 'number' }).notNull(),
+    total: bigint('total', { mode: 'number' }).notNull(),
+    referenciaId: integer('referencia_id').references((): AnyPgColumn => documentosCompra.id, { onDelete: 'restrict' }),
+    /** Bodega a la que entró (o de la que salió) la mercadería. */
+    bodegaId: integer('bodega_id').references(() => bodegas.id, { onDelete: 'restrict' }),
+    motivo: varchar('motivo', { length: 200 }),
+    observaciones: varchar('observaciones', { length: 1000 }),
+    creadoPor: integer('creado_por').references(() => usuarios.id, { onDelete: 'set null' }),
+    creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
+    anuladoPor: integer('anulado_por').references(() => usuarios.id, { onDelete: 'set null' }),
+    anuladoEn: timestamp('anulado_en', { withTimezone: true }),
+    motivoAnulacion: varchar('motivo_anulacion', { length: 200 }),
+  },
+  (t) => [
+    uniqueIndex('documentos_compra_folio_uq')
+      .on(t.empresaId, t.terceroId, t.tipo, t.folio)
+      .where(sql`${t.estado} = 'registrado'`),
+    index('documentos_compra_fecha_idx').on(t.empresaId, t.fecha),
+    index('documentos_compra_tercero_idx').on(t.empresaId, t.terceroId),
+    index('documentos_compra_referencia_idx').on(t.referenciaId),
+  ],
+);
+
+export const documentoCompraLineas = pgTable(
+  'documento_compra_lineas',
+  {
+    id: serial('id').primaryKey(),
+    documentoId: integer('documento_id')
+      .notNull()
+      .references(() => documentosCompra.id, { onDelete: 'cascade' }),
+    orden: integer('orden').notNull(),
+    productoId: integer('producto_id').references(() => productos.id, { onDelete: 'set null' }),
+    codigo: varchar('codigo', { length: 40 }),
+    descripcion: varchar('descripcion', { length: 300 }).notNull(),
+    cantidad: numeric('cantidad', { precision: 14, scale: 3, mode: 'number' }).notNull(),
+    unidad: varchar('unidad', { length: 20 }).notNull(),
+    /** Costo neto unitario que cobra el proveedor. */
+    precioUnitario: bigint('precio_unitario', { mode: 'number' }).notNull(),
+    descuento: bigint('descuento', { mode: 'number' }).notNull().default(0),
+    exento: boolean('exento').notNull().default(false),
+    monto: bigint('monto', { mode: 'number' }).notNull(),
+  },
+  (t) => [index('documento_compra_lineas_documento_idx').on(t.documentoId)],
+);
+
+/** Pagos a proveedores, cada uno aplicado a una factura de compra. */
+export const pagosCompra = pgTable(
+  'pagos_compra',
+  {
+    id: serial('id').primaryKey(),
+    empresaId: integer('empresa_id')
+      .notNull()
+      .references(() => empresas.id, { onDelete: 'cascade' }),
+    documentoId: integer('documento_id')
+      .notNull()
+      .references(() => documentosCompra.id, { onDelete: 'restrict' }),
+    fecha: date('fecha', { mode: 'string' }).notNull(),
+    monto: bigint('monto', { mode: 'number' }).notNull(),
+    medio: medioPagoEnum('medio').notNull(),
+    referencia: varchar('referencia', { length: 60 }),
+    nota: varchar('nota', { length: 200 }),
+    creadoPor: integer('creado_por').references(() => usuarios.id, { onDelete: 'set null' }),
+    creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('pagos_compra_documento_idx').on(t.documentoId), index('pagos_compra_fecha_idx').on(t.empresaId, t.fecha)],
 );

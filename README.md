@@ -12,7 +12,7 @@ Se construye por etapas, en el orden del informe de investigación. Esta rama co
 | 1. Maestros | Plan de cuentas (importar y exportar Excel, plan base), clientes, proveedores, productos y servicios, todos con importación y exportación a Excel | Lista |
 | 2. Ventas | Cotización, factura, boleta y nota de crédito internas, con PDF y listado a Excel | Lista |
 | 3. Inventario | Bodegas, stock por bodega, inventario inicial desde Excel, ajustes y traspasos, kardex, costo promedio | Lista |
-| 4. Compras | Facturas de proveedores y cuentas por pagar | Pendiente |
+| 4. Compras | Facturas y notas de crédito de proveedores, pagos, cuentas por pagar, libro de compras a Excel | Lista |
 | 5. Contabilidad | Asientos manuales y automáticos, asientos desde Excel, libro diario, mayor y balance de 8 columnas exportables a Excel | Pendiente |
 | 6. Reportes | Libros de compra y venta, cuentas por cobrar y pagar, exportables a Excel | Pendiente |
 | 7. RR.HH. | Ficha del trabajador, contratos (PDF generado y versión firmada subida), documentos por trabajador, vacaciones, portal del trabajador | Pendiente |
@@ -128,6 +128,19 @@ TEST_DATABASE_URL=postgres://usuario:clave@localhost:5432/erp_test npm test
 - **Movimientos a mano:** entrada (con costo, o al promedio si se deja vacío), salida con motivo obligatorio (merma, consumo) y traspaso entre bodegas. No se puede sacar más de lo que hay.
 - **Kardex** de cada producto con el saldo después de cada movimiento, y **existencias a Excel** con su valor.
 - Los movimientos no se editan ni se borran: se corrigen con otro movimiento.
+
+## Compras
+
+- **Facturas y notas de crédito de proveedores**, con el folio del proveedor. El mismo documento del mismo proveedor no se registra dos veces.
+- **IVA del papel:** si el proveedor calculó el IVA con unos pesos de diferencia (hasta 10), se registra el IVA que trae el documento.
+- **Vencimiento** según el plazo de pago del proveedor, editable.
+- **Stock:** los productos de una factura entran a la bodega elegida al costo neto de cada línea (el IVA es crédito fiscal, no costo). Una nota de crédito con devolución los saca al mismo costo con que entraron; si es solo una rebaja de precio, no mueve stock.
+- **Pagos:** se registran sobre cada factura (transferencia, cheque, efectivo, tarjeta u otro) sin pasar del saldo. Un pago mal ingresado se elimina y queda en la auditoría.
+- **Anular:** un documento registrado por error se anula con un motivo. Una factura con pagos o notas de crédito vigentes no se anula, y tampoco si su mercadería ya se vendió.
+- **Por pagar:** saldo por proveedor, separando lo vencido de lo que vence más adelante, exportable a Excel.
+- **Libro de compras a Excel** con filtros; las notas de crédito van en negativo y los anulados en cero.
+- **Archivos del proveedor:** el PDF o XML se adjunta en la misma compra y queda también en Documentos.
+- Registran, anulan y pagan administración y contabilidad; ventas solo consulta.
 
 ## Documentos
 

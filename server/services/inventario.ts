@@ -15,9 +15,13 @@ export interface ItemMovimiento {
   milesimas: number;
   /** Solo entradas: costo unitario en pesos. Si falta, entra al costo promedio actual. */
   costoUnitario?: number | null;
-  /** Solo entradas: valor exacto en pesos (traspasos y devoluciones). Gana sobre costoUnitario. */
+  /**
+   * Valor exacto en pesos (traspasos, devoluciones y anulaciones). En una entrada gana sobre
+   * costoUnitario; en una salida reemplaza al costo promedio, sin pasar del valor que queda.
+   */
   costoTotal?: number;
   documentoVentaId?: number | null;
+  documentoCompraId?: number | null;
   nota?: string | null;
 }
 
@@ -127,7 +131,12 @@ export async function aplicarMovimientos(
           'lineas',
         );
       }
-      costo = -costoDeSalida(saleMil, totalMil, valorTotal);
+      if (item.costoTotal !== undefined) {
+        // Si sale todo, sale el valor completo; si no, el pedido sin pasar de lo que hay.
+        costo = -(saleMil >= totalMil ? valorTotal : Math.min(Math.max(item.costoTotal, 0), valorTotal));
+      } else {
+        costo = -costoDeSalida(saleMil, totalMil, valorTotal);
+      }
     }
 
     const nuevoEnBodega = (enBodegaMil + item.milesimas) / 1000;
@@ -153,6 +162,7 @@ export async function aplicarMovimientos(
       cantidad: item.milesimas / 1000,
       costo,
       documentoVentaId: item.documentoVentaId ?? null,
+      documentoCompraId: item.documentoCompraId ?? null,
       nota: item.nota ?? null,
       creadoPor: usuarioId,
     });

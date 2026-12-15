@@ -16,22 +16,13 @@ import {
 import { formatearDia, formatearPesos, hoyIso } from '../../../../shared/formato.ts';
 import { formatearRut } from '../../../../shared/rut.ts';
 import { puedeEmitir, type DocumentoCompleto } from './tipos.ts';
+import { BuscarProducto, BuscarTercero, type ProductoElegido } from '../../components/Buscadores.tsx';
 
 interface Cliente {
   id: number;
   rut: string;
   razonSocial: string;
   plazoPagoDias: number;
-  activo: boolean;
-}
-
-interface Producto {
-  id: number;
-  codigo: string;
-  nombre: string;
-  unidad: string;
-  precioNeto: number;
-  exento: boolean;
   activo: boolean;
 }
 
@@ -181,7 +172,7 @@ export function NuevoDocumento() {
   const cambiarLinea = (clave: number, cambio: Partial<LineaEditable>) =>
     setLineas((ls) => ls.map((l) => (l.clave === clave ? { ...l, ...cambio } : l)));
 
-  function agregarProducto(p: Producto) {
+  function agregarProducto(p: ProductoElegido) {
     setLineas((ls) => {
       const nueva: LineaEditable = {
         ...lineaVacia(),
@@ -297,7 +288,7 @@ export function NuevoDocumento() {
                 )}
               </div>
             ) : (
-              <BuscarCliente elegir={setCliente} />
+              <BuscarTercero tipo="cliente" elegir={setCliente} />
             )}
             {error?.campo === 'terceroId' && <p className="text-sm text-red-600">{error.mensaje}</p>}
           </div>
@@ -525,90 +516,3 @@ export function NuevoDocumento() {
     </div>
   );
 }
-
-/** Buscador de clientes activos por razón social o RUT. */
-function BuscarCliente({ elegir }: { elegir: (c: Cliente) => void }) {
-  const [texto, setTexto] = useState('');
-  const [resultados, setResultados] = useState<Cliente[]>([]);
-  useEffect(() => {
-    const t = setTimeout(() => {
-      api
-        .get<Cliente[]>(`/terceros?tipo=cliente${texto.trim() ? `&buscar=${encodeURIComponent(texto.trim())}` : ''}`)
-        .then((lista) => setResultados(lista.filter((c) => c.activo).slice(0, 8)))
-        .catch(() => setResultados([]));
-    }, 250);
-    return () => clearTimeout(t);
-  }, [texto]);
-  return (
-    <div className="relative">
-      <input className="campo" placeholder="Buscar por razón social o RUT" value={texto} onChange={(e) => setTexto(e.target.value)} />
-      {texto && (
-        <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-md border border-slate-200 bg-white text-sm shadow-lg">
-          {resultados.length === 0 ? (
-            <li className="px-3 py-2 text-slate-500">
-              Sin resultados.{' '}
-              <Link className="text-sky-700 hover:underline" to="/maestros/clientes">
-                Crear cliente
-              </Link>
-            </li>
-          ) : (
-            resultados.map((c) => (
-              <li key={c.id}>
-                <button type="button" className="w-full px-3 py-2 text-left hover:bg-slate-50" onClick={() => elegir(c)}>
-                  {c.razonSocial} <span className="text-slate-500">{formatearRut(c.rut)}</span>
-                </button>
-              </li>
-            ))
-          )}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-/** Buscador de productos activos para agregar una línea con su precio. */
-function BuscarProducto({ elegir }: { elegir: (p: Producto) => void }) {
-  const [texto, setTexto] = useState('');
-  const [resultados, setResultados] = useState<Producto[]>([]);
-  useEffect(() => {
-    if (!texto.trim()) return setResultados([]);
-    const t = setTimeout(() => {
-      api
-        .get<Producto[]>(`/productos?buscar=${encodeURIComponent(texto.trim())}`)
-        .then((lista) => setResultados(lista.filter((p) => p.activo).slice(0, 8)))
-        .catch(() => setResultados([]));
-    }, 250);
-    return () => clearTimeout(t);
-  }, [texto]);
-  return (
-    <div className="relative w-72">
-      <input className="campo" placeholder="Agregar producto por código o nombre" value={texto} onChange={(e) => setTexto(e.target.value)} />
-      {texto.trim() && (
-        <ul className="absolute right-0 z-10 mt-1 w-full overflow-hidden rounded-md border border-slate-200 bg-white text-sm shadow-lg">
-          {resultados.length === 0 ? (
-            <li className="px-3 py-2 text-slate-500">Sin resultados</li>
-          ) : (
-            resultados.map((p) => (
-              <li key={p.id}>
-                <button
-                  type="button"
-                  className="flex w-full justify-between gap-2 px-3 py-2 text-left hover:bg-slate-50"
-                  onClick={() => {
-                    elegir(p);
-                    setTexto('');
-                  }}
-                >
-                  <span>
-                    <span className="font-mono text-slate-500">{p.codigo}</span> {p.nombre}
-                  </span>
-                  <span className="whitespace-nowrap">{formatearPesos(p.precioNeto)}</span>
-                </button>
-              </li>
-            ))
-          )}
-        </ul>
-      )}
-    </div>
-  );
-}
-

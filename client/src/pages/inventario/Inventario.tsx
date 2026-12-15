@@ -46,6 +46,7 @@ export interface Movimiento {
   cantidad: number;
   costo: number;
   documentoVentaId: number | null;
+  documentoCompraId: number | null;
   nota: string | null;
 }
 
@@ -522,8 +523,11 @@ export function TablaMovimientos({ movimientos, saldos }: { movimientos: (Movimi
             <tr key={m.id} className="border-b border-slate-100 last:border-0">
               <td className="px-4 py-2 whitespace-nowrap">{formatearDia(m.fecha)}</td>
               <td className="px-4 py-2">
-                {m.documentoVentaId ? (
-                  <Link className="text-sky-700 hover:underline" to={`/ventas/${m.documentoVentaId}`}>
+                {m.documentoVentaId || m.documentoCompraId ? (
+                  <Link
+                    className="text-sky-700 hover:underline"
+                    to={m.documentoVentaId ? `/ventas/${m.documentoVentaId}` : `/compras/${m.documentoCompraId}`}
+                  >
                     {m.nota ?? m.nombreTipo}
                   </Link>
                 ) : (
