@@ -15,6 +15,7 @@ import {
   uniqueIndex,
   date,
   numeric,
+  smallint,
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
@@ -647,6 +648,8 @@ export const trabajadores = pgTable(
     estado: estadoTrabajadorEnum('estado').notNull().default('activo'),
     fechaTermino: date('fecha_termino', { mode: 'string' }),
     motivoTermino: varchar('motivo_termino', { length: 200 }),
+    /** Código de la causal de término (columna 1104 del LRE), ver CAUSALES_TERMINO. */
+    causalTermino: smallint('causal_termino'),
     usuarioId: integer('usuario_id').references(() => usuarios.id, { onDelete: 'set null' }),
     creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
   },

@@ -1,5 +1,17 @@
 import { z } from 'zod';
-import { AFPS, type Afp, type Gratificacion, type SistemaSalud, type TipoContrato } from './rrhh.ts';
+import { sumarDias } from './formato.ts';
+import {
+  AFPS,
+  aniosSinFeriados,
+  causalTermino,
+  CODIGOS_CAUSAL,
+  esFeriado,
+  sumarAnios,
+  type Afp,
+  type Gratificacion,
+  type SistemaSalud,
+  type TipoContrato,
+} from './rrhh.ts';
 
 /**
  * Remuneraciones de Chile: parámetros del mes y cálculo de la liquidación de sueldo.
@@ -38,6 +50,12 @@ export const parametrosSchema = z.object({
     .array(z.object({ hasta: z.number().int().positive().nullable(), monto: z.number().int().min(0) }))
     .min(1)
     .max(6),
+  /** Organismo de la Ley 16.744 (accidentes del trabajo): 0 ISL, 1 ACHS, 2 Mutual CChC, 3 IST. */
+  organismoLey16744: z.number().int().min(0).max(3).default(0),
+  /** Caja de compensación: 0 sin caja, 1 Los Andes, 2 La Araucana, 3 Los Héroes, 4 18 de Septiembre. */
+  ccaf: z.number().int().min(0).max(4).default(0),
+  /** Comuna donde se prestan los servicios, con el código de comuna de la DT (13101 = Santiago). Lo pide el LRE. */
+  comunaServicios: z.number().int().min(1101, 'Revisa el código de comuna').max(16999, 'Revisa el código de comuna').nullable().default(null),
 });
 export type Parametros = z.infer<typeof parametrosSchema>;
 
@@ -69,6 +87,9 @@ export const REFERENCIA = {
       { hasta: 1478539, monto: 4382 },
       { hasta: null, monto: 0 },
     ],
+    organismoLey16744: 0,
+    ccaf: 0,
+    comunaServicios: null,
   } satisfies Parametros,
 };
 
@@ -387,4 +408,131 @@ export function diasDelMes(periodo: string, inicio: string, termino: string | nu
   if (desde === primero && hasta === ultimo) return 30;
   const dias = (Date.parse(hasta) - Date.parse(desde)) / 86_400_000 + 1;
   return Math.min(30, Math.round(dias));
+}
+
+export const ORGANISMOS_LEY_16744 = ['Instituto de Seguridad Laboral (ISL)', 'ACHS', 'Mutual de Seguridad CChC', 'IST'] as const;
+export const CAJAS_COMPENSACION = ['Sin caja de compensación', 'Los Andes', 'La Araucana', 'Los Héroes', '18 de Septiembre'] as const;
+
+// ─── Finiquito ───────────────────────────────────────────────────────────────
+
+export const finiquitoSchema = z.object({
+  causal: z.number().int().refine((c) => CODIGOS_CAUSAL.includes(c), 'Elige la causal de término'),
+  /** Si el empleador avisó con 30 días de anticipación (art. 162); si no, se paga el mes de aviso. */
+  avisoPrevioDado: z.boolean().default(false),
+  /** Última remuneración mensual (art. 172): sueldo, gratificación mensual, colación, movilización y bonos fijos. */
+  remuneracion: z.number().int('Va en pesos, sin decimales').positive('Falta la última remuneración').max(100_000_000),
+  /** Días hábiles de feriado sin usar (saldo de vacaciones). */
+  diasFeriado: z.number().min(0).max(400),
+  otrosHaberes: z.array(z.object({ nombre: concepto, monto })).max(10).default([]),
+  descuentos: z.array(z.object({ nombre: concepto, monto })).max(10).default([]),
+});
+export type DatosFiniquito = z.infer<typeof finiquitoSchema>;
+
+/** Años de servicio y aviso previo: hasta 90 UF de base (art. 172) y 11 años (art. 163). */
+export const TOPE_BASE_INDEMNIZACION_UF = 90;
+export const TOPE_ANIOS_INDEMNIZACION = 11;
+
+export interface CalculoFiniquito {
+  aniosServicio: number;
+  /** Años que se pagan: los completos, más uno si la fracción pasa de seis meses, con tope de 11. */
+  aniosIndemnizados: number;
+  baseIndemnizacion: number;
+  indemnizacionAnios: number;
+  avisoPrevio: number;
+  /** El feriado se paga en días corridos: los hábiles pendientes, más los sábados, domingos y feriados que caen entre medio. */
+  diasFeriadoCorridos: number;
+  feriado: number;
+  haberes: Linea[];
+  descuentos: Linea[];
+  totalHaberes: number;
+  totalDescuentos: number;
+  total: number;
+  avisos: string[];
+}
+
+function sumarMeses(dia: string, meses: number): string {
+  const [a, m, d] = dia.split('-').map(Number) as [number, number, number];
+  const total = a * 12 + (m - 1) + meses;
+  const anio = Math.floor(total / 12);
+  const mes = (total % 12) + 1;
+  const ultimo = new Date(Date.UTC(anio, mes, 0)).getUTCDate();
+  return `${anio}-${String(mes).padStart(2, '0')}-${String(Math.min(d, ultimo)).padStart(2, '0')}`;
+}
+
+/** Días corridos que cubren `habiles` días hábiles contados desde el día siguiente al término. */
+export function feriadoEnDiasCorridos(termino: string, habiles: number): number {
+  if (habiles <= 0) return 0;
+  const enteros = Math.floor(habiles);
+  let contados = 0;
+  let corridos = 0;
+  let dia = termino;
+  while (contados < enteros) {
+    dia = sumarDias(dia, 1);
+    corridos++;
+    const dow = new Date(`${dia}T12:00:00Z`).getUTCDay();
+    if (dow !== 0 && dow !== 6 && !esFeriado(dia)) contados++;
+  }
+  return Math.round((corridos + (habiles - enteros)) * 100) / 100;
+}
+
+export function calcularFiniquito(
+  e: DatosFiniquito & { fechaIngreso: string; fechaTermino: string; uf: number },
+): CalculoFiniquito {
+  const avisos: string[] = [];
+  const causal = causalTermino(e.causal);
+  // Años completos de servicio hasta el último día trabajado (incluido).
+  const finServicio = sumarDias(e.fechaTermino, 1);
+  let aniosServicio = 0;
+  while (sumarAnios(e.fechaIngreso, aniosServicio + 1) <= finServicio) aniosServicio++;
+  const fraccion = finServicio > sumarMeses(sumarAnios(e.fechaIngreso, aniosServicio), 6);
+  let aniosIndemnizados = 0;
+  if (causal?.indemniza) {
+    if (aniosServicio < 1) {
+      avisos.push('Trabajó menos de un año: no tiene derecho a indemnización por años de servicio (art. 163).');
+    } else {
+      aniosIndemnizados = Math.min(aniosServicio + (fraccion ? 1 : 0), TOPE_ANIOS_INDEMNIZACION);
+      if (aniosServicio + (fraccion ? 1 : 0) > TOPE_ANIOS_INDEMNIZACION) {
+        avisos.push('Se pagan 11 años como máximo, salvo que el contrato o un convenio colectivo diga otra cosa.');
+      }
+    }
+  }
+  const tope = Math.round(TOPE_BASE_INDEMNIZACION_UF * e.uf);
+  const baseIndemnizacion = Math.min(e.remuneracion, tope);
+  if (causal?.indemniza && e.remuneracion > tope) avisos.push('La remuneración pasa de 90 UF: la indemnización se calcula con el tope.');
+  const indemnizacionAnios = baseIndemnizacion * aniosIndemnizados;
+  const avisoPrevio = causal?.indemniza && !e.avisoPrevioDado ? baseIndemnizacion : 0;
+  const diasFeriadoCorridos = feriadoEnDiasCorridos(e.fechaTermino, e.diasFeriado);
+  const feriado = Math.round((e.remuneracion / 30) * diasFeriadoCorridos);
+  const faltan = e.diasFeriado > 0 ? aniosSinFeriados(e.fechaTermino, sumarDias(e.fechaTermino, Math.ceil(e.diasFeriado * 2) + 14)) : [];
+  if (faltan.length) avisos.push(`Faltan los feriados de ${faltan.join(', ')}: el feriado en días corridos puede quedar corto.`);
+
+  const haberes: Linea[] = [];
+  if (indemnizacionAnios > 0) {
+    haberes.push({ concepto: `Indemnización por años de servicio (${aniosIndemnizados} ${aniosIndemnizados === 1 ? 'año' : 'años'}, art. 163)`, monto: indemnizacionAnios });
+  }
+  if (avisoPrevio > 0) haberes.push({ concepto: 'Indemnización sustitutiva del aviso previo (art. 162)', monto: avisoPrevio });
+  if (feriado > 0) {
+    haberes.push({ concepto: `Feriado pendiente y proporcional (${String(diasFeriadoCorridos).replace('.', ',')} días corridos, art. 73)`, monto: feriado });
+  }
+  for (const h of e.otrosHaberes.filter((h) => h.monto > 0)) haberes.push({ concepto: h.nombre, monto: h.monto });
+  const descuentos: Linea[] = e.descuentos.filter((d) => d.monto > 0).map((d) => ({ concepto: d.nombre, monto: d.monto }));
+  const totalHaberes = sumar(haberes);
+  const totalDescuentos = sumar(descuentos);
+  const total = totalHaberes - totalDescuentos;
+  if (total < 0) avisos.push('Los descuentos superan los haberes del finiquito.');
+  return {
+    aniosServicio,
+    aniosIndemnizados,
+    baseIndemnizacion,
+    indemnizacionAnios,
+    avisoPrevio,
+    diasFeriadoCorridos,
+    feriado,
+    haberes,
+    descuentos,
+    totalHaberes,
+    totalDescuentos,
+    total,
+    avisos,
+  };
 }

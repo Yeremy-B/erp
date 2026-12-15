@@ -91,8 +91,49 @@ export const trabajadorSchema = z
   });
 export type TrabajadorNuevo = z.infer<typeof trabajadorSchema>;
 
+/**
+ * Causales de término del Código del Trabajo, con el código que pide el Libro de Remuneraciones
+ * Electrónico (columna 1104) y si dan derecho a indemnización por años de servicio y aviso previo.
+ */
+export const CAUSALES_TERMINO = [
+  { codigo: 3, articulo: 'Art. 159 N° 1', nombre: 'Mutuo acuerdo de las partes', indemniza: false },
+  { codigo: 4, articulo: 'Art. 159 N° 2', nombre: 'Renuncia del trabajador', indemniza: false },
+  { codigo: 5, articulo: 'Art. 159 N° 3', nombre: 'Muerte del trabajador', indemniza: false },
+  { codigo: 6, articulo: 'Art. 159 N° 4', nombre: 'Vencimiento del plazo convenido', indemniza: false },
+  { codigo: 7, articulo: 'Art. 159 N° 5', nombre: 'Conclusión del trabajo o servicio', indemniza: false },
+  { codigo: 8, articulo: 'Art. 159 N° 6', nombre: 'Caso fortuito o fuerza mayor', indemniza: false },
+  { codigo: 24, articulo: 'Art. 160 N° 1 a)', nombre: 'Falta de probidad', indemniza: false },
+  { codigo: 25, articulo: 'Art. 160 N° 1 b)', nombre: 'Conductas de acoso sexual', indemniza: false },
+  { codigo: 26, articulo: 'Art. 160 N° 1 c)', nombre: 'Vías de hecho', indemniza: false },
+  { codigo: 27, articulo: 'Art. 160 N° 1 d)', nombre: 'Injurias', indemniza: false },
+  { codigo: 28, articulo: 'Art. 160 N° 1 e)', nombre: 'Conducta inmoral', indemniza: false },
+  { codigo: 29, articulo: 'Art. 160 N° 1 f)', nombre: 'Conductas de acoso laboral', indemniza: false },
+  { codigo: 11, articulo: 'Art. 160 N° 2', nombre: 'Negociaciones prohibidas por escrito', indemniza: false },
+  { codigo: 12, articulo: 'Art. 160 N° 3', nombre: 'No concurrencia a las labores', indemniza: false },
+  { codigo: 13, articulo: 'Art. 160 N° 4', nombre: 'Abandono del trabajo', indemniza: false },
+  { codigo: 14, articulo: 'Art. 160 N° 5', nombre: 'Actos, omisiones o imprudencias temerarias', indemniza: false },
+  { codigo: 15, articulo: 'Art. 160 N° 6', nombre: 'Perjuicio material causado intencionalmente', indemniza: false },
+  { codigo: 16, articulo: 'Art. 160 N° 7', nombre: 'Incumplimiento grave de las obligaciones', indemniza: false },
+  { codigo: 18, articulo: 'Art. 161 inciso 1°', nombre: 'Necesidades de la empresa', indemniza: true },
+  { codigo: 19, articulo: 'Art. 161 inciso 2°', nombre: 'Desahucio escrito del empleador', indemniza: true },
+  { codigo: 20, articulo: 'Art. 163 bis', nombre: 'Procedimiento concursal de liquidación', indemniza: true },
+] as const;
+export type CausalTermino = (typeof CAUSALES_TERMINO)[number];
+export const CODIGOS_CAUSAL = CAUSALES_TERMINO.map((c) => c.codigo) as number[];
+
+export function causalTermino(codigo: number | null | undefined): CausalTermino | null {
+  return CAUSALES_TERMINO.find((c) => c.codigo === codigo) ?? null;
+}
+
 export const desvinculacionSchema = z.object({
   fechaTermino: fecha('Falta la fecha de término'),
+  causalTermino: z
+    .number()
+    .int()
+    .refine((c) => CODIGOS_CAUSAL.includes(c), 'Elige la causal de término')
+    .optional()
+    .nullable()
+    .transform((v) => v ?? null),
   motivoTermino: z.string().trim().min(1, 'Indica la causal o el motivo').max(200),
 });
 

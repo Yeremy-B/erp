@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { api, mensajeDeError } from '../../api.ts';
+import { api, descargar, ErrorApi, mensajeDeError } from '../../api.ts';
 import { Aviso, Cargando, Insignia, Titulo } from '../../components/ui.tsx';
 import { formatearPesos, hoyIso } from '../../../../shared/formato.ts';
 import { formatearRut } from '../../../../shared/rut.ts';
 import { AFPS, NOMBRE_AFP, NOMBRE_TIPO_CONTRATO, type TipoContrato } from '../../../../shared/rrhh.ts';
 import {
+  CAJAS_COMPENSACION,
   NOMBRE_ESTADO_LIQUIDACION,
+  ORGANISMOS_LEY_16744,
   type Calculo,
   type EstadoLiquidacion,
   type Linea,
@@ -70,6 +72,7 @@ export function Remuneraciones() {
   const periodo = PERIODO.test(mesUrl) ? mesUrl : hoyIso().slice(0, 7);
   const [mes, setMes] = useState<Mes | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [detalles, setDetalles] = useState<string[]>([]);
   const [aviso, setAviso] = useState<string | null>(null);
   const [verParametros, setVerParametros] = useState(false);
   const [abierta, setAbierta] = useState<number | null>(null);
@@ -93,6 +96,7 @@ export function Remuneraciones() {
 
   async function accion(fn: () => Promise<string | void>) {
     setError(null);
+    setDetalles([]);
     setAviso(null);
     setOcupado(true);
     try {
@@ -101,10 +105,19 @@ export function Remuneraciones() {
       cargar();
     } catch (err) {
       setError(mensajeDeError(err));
+      if (err instanceof ErrorApi) setDetalles(err.detalles);
     } finally {
       setOcupado(false);
     }
   }
+
+  const declaracion = (archivo: 'previred' | 'lre') =>
+    accion(async () => {
+      await descargar(`/remuneraciones/periodos/${periodo}/${archivo}`);
+      return archivo === 'previred'
+        ? 'Archivo de Previred descargado. Súbelo en Previred y revisa lo que te marque su validador antes de pagar.'
+        : 'Libro de Remuneraciones Electrónico descargado. Súbelo en el portal de la Dirección del Trabajo.';
+    });
 
   const generar = () =>
     accion(async () => {
@@ -154,10 +167,31 @@ export function Remuneraciones() {
           <a className="boton-secundario" href={`/api/remuneraciones/periodos/${periodo}/excel`} download>
             Libro a Excel
           </a>
+          {(mes?.totales.emitidas ?? 0) > 0 && (
+            <>
+              <button className="boton-secundario" disabled={ocupado} onClick={() => void declaracion('previred')}>
+                Archivo Previred
+              </button>
+              <button className="boton-secundario" disabled={ocupado} onClick={() => void declaracion('lre')}>
+                Libro electrónico (DT)
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-      {error && <Aviso>{error}</Aviso>}
+      {error && (
+        <Aviso>
+          {error}
+          {detalles.length > 0 && (
+            <ul className="mt-1 list-disc pl-5">
+              {detalles.map((d) => (
+                <li key={d}>{d}</li>
+              ))}
+            </ul>
+          )}
+        </Aviso>
+      )}
       {aviso && <Aviso tipo="exito">{aviso}</Aviso>}
 
       {verParametros && <FormularioParametros periodo={periodo} alGuardar={(t) => {
@@ -218,6 +252,11 @@ export function Remuneraciones() {
             El cálculo considera AFP, salud, seguro de cesantía, impuesto único, gratificación del art. 50, asignación familiar y los
             aportes del empleador de la reforma previsional. No considera pensionados, mayores de 65 años ni licencias médicas:
             ajusta esos casos a mano y revisa cada liquidación antes de emitirla.
+          </p>
+          <p className="text-xs text-slate-500">
+            El archivo de Previred y el Libro de Remuneraciones Electrónico se arman con las liquidaciones emitidas. Pásalos por el
+            validador de Previred y del portal de la DT antes de pagar o declarar: el aporte del empleador a la cuenta individual (0,1 %)
+            no tiene un campo propio en los formatos que revisé, y el LRE todavía no tiene columnas para los aportes de la reforma.
           </p>
         </>
       )}
@@ -527,6 +566,7 @@ function FormularioParametros({ periodo, alGuardar }: { periodo: string; alGuard
   const [datos, setDatos] = useState<RespuestaParametros | null>(null);
   const [v, setV] = useState<Valores>({});
   const [tramos, setTramos] = useState<{ hasta: string; monto: string }[]>([]);
+  const [empresa, setEmpresa] = useState({ organismoLey16744: '0', ccaf: '0', comunaServicios: '' });
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
@@ -547,6 +587,11 @@ function FormularioParametros({ periodo, alGuardar }: { periodo: string; alGuard
           ...Object.fromEntries(AFPS.map((a) => [`afp_${a}`, aTexto(p.tasasAfp[a])])),
         });
         setTramos(p.asignacionFamiliar.map((t) => ({ hasta: t.hasta === null ? '' : String(t.hasta), monto: String(t.monto) })));
+        setEmpresa({
+          organismoLey16744: String(p.organismoLey16744 ?? 0),
+          ccaf: String(p.ccaf ?? 0),
+          comunaServicios: p.comunaServicios ? String(p.comunaServicios) : '',
+        });
       })
       .catch((err) => setError(mensajeDeError(err)));
   }, [periodo]);
@@ -568,6 +613,9 @@ function FormularioParametros({ periodo, alGuardar }: { periodo: string; alGuard
       ...Object.fromEntries(CAMPOS_EMPLEADOR.map(([k]) => [k, aDecimal(v[k] ?? '')])),
       tasasAfp: Object.fromEntries(AFPS.map((a) => [a, aDecimal(v[`afp_${a}`] ?? '')])),
       asignacionFamiliar: tramos.map((t) => ({ hasta: t.hasta.trim() ? aNumero(t.hasta) : null, monto: aNumero(t.monto) || 0 })),
+      organismoLey16744: Number(empresa.organismoLey16744),
+      ccaf: Number(empresa.ccaf),
+      comunaServicios: empresa.comunaServicios.trim() ? aNumero(empresa.comunaServicios) : null,
     };
     try {
       const r = await api.put<{ recalculadas: number }>(`/remuneraciones/parametros/${periodo}`, valores);
@@ -650,6 +698,43 @@ function FormularioParametros({ periodo, alGuardar }: { periodo: string; alGuard
               <span>por carga</span>
             </div>
           ))}
+        </div>
+      </div>
+
+      <div>
+        <p className="mb-2 text-sm font-medium text-slate-700">Datos de la empresa para Previred y el Libro de Remuneraciones Electrónico</p>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <label className="space-y-1 text-sm">
+            <span className="block text-slate-700">Accidentes del trabajo (Ley 16.744)</span>
+            <select className="campo" value={empresa.organismoLey16744} onChange={(e) => setEmpresa({ ...empresa, organismoLey16744: e.target.value })}>
+              {ORGANISMOS_LEY_16744.map((n, i) => (
+                <option key={n} value={i}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1 text-sm">
+            <span className="block text-slate-700">Caja de compensación</span>
+            <select className="campo" value={empresa.ccaf} onChange={(e) => setEmpresa({ ...empresa, ccaf: e.target.value })}>
+              {CAJAS_COMPENSACION.map((n, i) => (
+                <option key={n} value={i}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1 text-sm">
+            <span className="block text-slate-700">Comuna donde se trabaja (código DT)</span>
+            <input
+              className="campo"
+              inputMode="numeric"
+              placeholder="Ej.: 13101 para Santiago"
+              value={empresa.comunaServicios}
+              onChange={(e) => setEmpresa({ ...empresa, comunaServicios: e.target.value })}
+            />
+            <span className="text-xs text-slate-500">Está en la tabla de comunas del manual del LRE de la Dirección del Trabajo.</span>
+          </label>
         </div>
       </div>
 

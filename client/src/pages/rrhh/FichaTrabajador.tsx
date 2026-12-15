@@ -8,6 +8,8 @@ import { ACEPTAR_ARCHIVOS, formatearTamano } from '../../../../shared/documentos
 import {
   AFPS,
   CATEGORIAS_DOCUMENTO_TRABAJADOR,
+  CAUSALES_TERMINO,
+  causalTermino,
   diasHabilesVacaciones,
   GRATIFICACIONES,
   jornadaMaxima,
@@ -294,13 +296,18 @@ function FormularioFicha({ ficha, alGuardar }: { ficha?: Ficha; alGuardar?: () =
 function Desvinculacion({ ficha, alCambiar }: { ficha: Ficha; alCambiar: () => void }) {
   const [abierto, setAbierto] = useState(false);
   const [fecha, setFecha] = useState(hoyIso());
+  const [causal, setCausal] = useState('');
   const [motivo, setMotivo] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   async function desvincular(e: FormEvent) {
     e.preventDefault();
     try {
-      await api.post(`/rrhh/trabajadores/${ficha.id}/desvincular`, { fechaTermino: fecha, motivoTermino: motivo });
+      await api.post(`/rrhh/trabajadores/${ficha.id}/desvincular`, {
+        fechaTermino: fecha,
+        causalTermino: causal ? Number(causal) : null,
+        motivoTermino: motivo,
+      });
       setAbierto(false);
       alCambiar();
     } catch (err) {
@@ -322,9 +329,14 @@ function Desvinculacion({ ficha, alCambiar }: { ficha: Ficha; alCambiar: () => v
     return (
       <div className="space-y-2 text-right text-sm">
         <p className="text-slate-600">{ficha.motivoTermino}</p>
-        <button className="boton-secundario" onClick={() => void reincorporar()}>
-          Reincorporar
-        </button>
+        <div className="flex justify-end gap-2">
+          <Link className="boton" to={`/rrhh/${ficha.id}/finiquito`}>
+            Finiquito
+          </Link>
+          <button className="boton-secundario" onClick={() => void reincorporar()}>
+            Reincorporar
+          </button>
+        </div>
         {error && <p className="text-red-600">{error}</p>}
       </div>
     );
@@ -339,15 +351,26 @@ function Desvinculacion({ ficha, alCambiar }: { ficha: Ficha; alCambiar: () => v
   return (
     <form onSubmit={desvincular} className="tarjeta w-80 space-y-3">
       <Campo etiqueta="Último día de trabajo" type="date" required value={fecha} onChange={(e) => setFecha(e.target.value)} />
+      <Selector
+        etiqueta="Causal de término"
+        valor={causal}
+        vacio="Elige la causal"
+        opciones={CAUSALES_TERMINO.map((c) => [String(c.codigo), `${c.articulo}: ${c.nombre}`])}
+        cambiar={(v) => {
+          setCausal(v);
+          const c = causalTermino(Number(v));
+          if (c && (!motivo || CAUSALES_TERMINO.some((x) => motivo === `${x.nombre} (${x.articulo})`))) setMotivo(`${c.nombre} (${c.articulo})`);
+        }}
+      />
       <Campo
-        etiqueta="Causal o motivo"
+        etiqueta="Detalle del motivo"
         required
         maxLength={200}
         value={motivo}
         placeholder="Ej.: Renuncia voluntaria (art. 159 N° 2)"
         onChange={(e) => setMotivo(e.target.value)}
       />
-      <p className="text-xs text-slate-500">Termina sus contratos vigentes y suspende su acceso al portal. El finiquito llega con remuneraciones.</p>
+      <p className="text-xs text-slate-500">Termina sus contratos vigentes y suspende su acceso al portal. Después puedes preparar el finiquito en Remuneraciones.</p>
       {error && <Aviso>{error}</Aviso>}
       <div className="flex gap-2">
         <button className="boton">Desvincular</button>

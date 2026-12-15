@@ -5,11 +5,13 @@ import { AZUL, fechaLarga, firmas, GRIS, nuevoPdf, ROJO, type Contrato, type Emp
 import { formatearRut } from '../../shared/rut.ts';
 import { formatearDia, formatearPesos } from '../../shared/formato.ts';
 import { limitesPeriodo, nombrePeriodo } from '../../shared/contabilidad.ts';
-import { NOMBRE_TIPO_CONTRATO, nombreCompleto } from '../../shared/rrhh.ts';
+import { causalTermino, NOMBRE_TIPO_CONTRATO, nombreCompleto } from '../../shared/rrhh.ts';
 import {
   calcularLiquidacion,
   REFERENCIA,
   type Calculo,
+  type CalculoFiniquito,
+  type DatosFiniquito,
   type DatosLiquidacion,
   type Linea,
   type Parametros,
@@ -234,6 +236,99 @@ export function pdfLiquidacion(empresa: Empresa, t: Trabajador, c: Contrato, l: 
     pdf.page.height - pdf.page.margins.bottom - 10,
     { width: ancho, align: 'right', lineBreak: false },
   );
+  pdf.end();
+  return listo;
+}
+
+/**
+ * Finiquito: un modelo para revisar. Se firma ante un ministro de fe (notario, inspector del trabajo
+ * u oficial del registro civil) o en el portal de la Dirección del Trabajo; esa firma es de las partes.
+ */
+export function pdfFiniquito(
+  empresa: Empresa,
+  t: Trabajador,
+  c: Contrato | null,
+  fechaTermino: string,
+  datos: DatosFiniquito,
+  calc: CalculoFiniquito,
+  uf: number,
+): Promise<Buffer> {
+  const nombreTrab = nombreCompleto(t);
+  const causal = causalTermino(datos.causal)!;
+  const { pdf, listo } = nuevoPdf(`Finiquito ${nombreTrab}`, empresa.razonSocial);
+  const izq = pdf.page.margins.left;
+  const ancho = pdf.page.width - izq - pdf.page.margins.right;
+  const parrafo = (texto: string) => {
+    pdf.fillColor('#000').font('Helvetica').fontSize(10).text(texto, izq, pdf.y, { width: ancho, align: 'justify', lineGap: 2 });
+    pdf.moveDown(0.6);
+  };
+
+  pdf.fillColor(AZUL).font('Helvetica-Bold').fontSize(12).text(empresa.razonSocial, izq, 50, { width: ancho });
+  pdf.fillColor(GRIS).font('Helvetica').fontSize(9).text(`RUT ${formatearRut(empresa.rut)} · ${empresa.direccion}, ${empresa.comuna}`);
+  pdf.moveDown(1);
+  pdf.fillColor(AZUL).font('Helvetica-Bold').fontSize(14).text('FINIQUITO DE CONTRATO DE TRABAJO', { width: ancho, align: 'center' });
+  pdf.moveDown(0.4);
+  pdf.fillColor(ROJO).font('Helvetica-Bold').fontSize(8).text(
+    'MODELO PARA REVISAR. Tiene valor solo una vez firmado por las partes y ratificado ante un ministro de fe, o firmado en el portal de la Dirección del Trabajo.',
+    { width: ancho, align: 'center' },
+  );
+  pdf.moveDown(1);
+
+  parrafo(
+    `En ${empresa.comuna}, a ${fechaLarga(fechaTermino)}, entre ${empresa.razonSocial}, RUT ${formatearRut(empresa.rut)}, con domicilio en ${empresa.direccion}, ${empresa.comuna}, en adelante "el empleador", y ${nombreTrab}, RUT ${formatearRut(t.rut)}${t.direccion ? `, con domicilio en ${t.direccion}${t.comuna ? `, ${t.comuna}` : ''}` : ''}, en adelante "el trabajador", se deja constancia de lo siguiente:`,
+  );
+  parrafo(
+    `PRIMERO: El trabajador prestó servicios al empleador${c ? ` como ${c.cargo}, con contrato ${NOMBRE_TIPO_CONTRATO[c.tipo].toLowerCase()},` : ''} desde el ${fechaLarga(t.fechaIngreso)} hasta el ${fechaLarga(fechaTermino)}, fecha en que terminó la relación laboral por la causal del ${causal.articulo} del Código del Trabajo: ${causal.nombre.toLowerCase()}.`,
+  );
+  parrafo('SEGUNDO: El empleador paga al trabajador los siguientes conceptos:');
+
+  // Tabla de haberes y descuentos.
+  const fila = (concepto: string, monto: string, negrita = false) => {
+    const y = pdf.y;
+    pdf.fillColor('#000').font(negrita ? 'Helvetica-Bold' : 'Helvetica').fontSize(10).text(concepto, izq + 10, y, { width: ancho - 130 });
+    const alto = pdf.heightOfString(concepto, { width: ancho - 130 });
+    pdf.text(monto, izq + ancho - 110, y, { width: 100, align: 'right' });
+    pdf.y = y + Math.max(15, alto + 3);
+  };
+  if (!calc.haberes.length) fila('Sin haberes que pagar', formatearPesos(0));
+  for (const h of calc.haberes) fila(h.concepto, formatearPesos(h.monto));
+  fila('Total haberes', formatearPesos(calc.totalHaberes), true);
+  if (calc.descuentos.length) {
+    pdf.moveDown(0.3);
+    for (const d of calc.descuentos) fila(`Menos: ${d.concepto}`, `-${formatearPesos(d.monto)}`);
+    fila('Total descuentos', `-${formatearPesos(calc.totalDescuentos)}`, true);
+  }
+  pdf.moveDown(0.3);
+  const yTotal = pdf.y;
+  pdf.rect(izq, yTotal, ancho, 24).fill(AZUL);
+  pdf.fillColor('#fff').font('Helvetica-Bold').fontSize(11).text('TOTAL A PAGAR', izq + 10, yTotal + 7, { width: ancho / 2, lineBreak: false });
+  pdf.text(formatearPesos(calc.total), izq + ancho / 2, yTotal + 7, { width: ancho / 2 - 10, align: 'right', lineBreak: false });
+  pdf.y = yTotal + 32;
+
+  const notas: string[] = [];
+  if (calc.indemnizacionAnios > 0 || calc.avisoPrevio > 0) {
+    notas.push(`Base de cálculo: última remuneración mensual de ${formatearPesos(datos.remuneracion)}${calc.baseIndemnizacion < datos.remuneracion ? `, con tope de 90 UF (${formatearPesos(calc.baseIndemnizacion)})` : ''}; UF ${uf.toLocaleString('es-CL')}.`);
+  }
+  if (calc.feriado > 0) {
+    notas.push(`Feriado: ${String(datos.diasFeriado).replace('.', ',')} días hábiles pendientes, que equivalen a ${String(calc.diasFeriadoCorridos).replace('.', ',')} días corridos, a ${formatearPesos(Math.round(datos.remuneracion / 30))} por día.`);
+  }
+  notas.push('Las indemnizaciones por años de servicio, aviso previo y feriado no son imponibles ni tributables dentro de los límites legales.');
+  pdf.fillColor(GRIS).font('Helvetica').fontSize(8).text(notas.join(' '), izq, pdf.y, { width: ancho, lineGap: 1 });
+  pdf.moveDown(1);
+
+  parrafo(
+    `TERCERO: El trabajador declara recibir en este acto la suma de ${formatearPesos(Math.max(calc.total, 0))} y que el empleador nada le adeuda por remuneraciones, feriado, indemnizaciones ni por ningún otro concepto derivado de la relación laboral o de su término, salvo lo que se indique como reserva de derechos.`,
+  );
+  parrafo(
+    'CUARTO: El empleador declara haber pagado las cotizaciones previsionales y de seguridad social del trabajador hasta el último día del mes anterior al término (artículo 162 del Código del Trabajo) y acompaña los certificados que lo acreditan.',
+  );
+  pdf.fillColor('#000').font('Helvetica').fontSize(10).text('Reserva de derechos del trabajador:', izq, pdf.y, { width: ancho });
+  pdf.moveDown(1.2);
+  pdf.moveTo(izq, pdf.y).lineTo(izq + ancho, pdf.y).lineWidth(0.5).strokeColor('#94a3b8').stroke();
+  pdf.moveDown(0.6);
+  firmas(pdf, ['EMPLEADOR', empresa.razonSocial], ['TRABAJADOR', nombreTrab, `RUT ${formatearRut(t.rut)}`]);
+  pdf.moveDown(4);
+  pdf.fillColor('#000').font('Helvetica').fontSize(9).text('Ratificado ante: ____________________________________   Fecha: ______________', izq, pdf.y, { width: ancho, align: 'center' });
   pdf.end();
   return listo;
 }

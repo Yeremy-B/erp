@@ -447,7 +447,7 @@ rutasRrhh.post('/trabajadores/:id/desvincular', async (req, res) => {
   await obtenerDb().transaction(async (tx) => {
     await tx
       .update(trabajadores)
-      .set({ estado: 'desvinculado', fechaTermino: datos.fechaTermino, motivoTermino: datos.motivoTermino })
+      .set({ estado: 'desvinculado', fechaTermino: datos.fechaTermino, motivoTermino: datos.motivoTermino, causalTermino: datos.causalTermino })
       .where(eq(trabajadores.id, t.id));
     await tx
       .update(contratos)
@@ -472,7 +472,7 @@ rutasRrhh.post('/trabajadores/:id/reincorporar', async (req, res) => {
   if (!t) return;
   if (t.estado !== 'desvinculado') return res.status(409).json({ error: 'El trabajador está activo' });
   await obtenerDb().transaction(async (tx) => {
-    await tx.update(trabajadores).set({ estado: 'activo', fechaTermino: null, motivoTermino: null }).where(eq(trabajadores.id, t.id));
+    await tx.update(trabajadores).set({ estado: 'activo', fechaTermino: null, motivoTermino: null, causalTermino: null }).where(eq(trabajadores.id, t.id));
     if (t.usuarioId) {
       await tx
         .update(usuarioEmpresa)

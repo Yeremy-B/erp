@@ -2,18 +2,20 @@ import { Router, type Response } from 'express';
 import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { obtenerDb, type Db } from '../db/index.ts';
-import { documentos, liquidaciones, parametrosRemuneracion, trabajadores } from '../db/schema.ts';
+import { contratos, documentos, liquidaciones, parametrosRemuneracion, trabajadores } from '../db/schema.ts';
 import { esDuplicado } from '../db/errores.ts';
 import { registrarAuditoria } from '../services/auditoria.ts';
 import { enviarArchivo, enviarDocumento, guardarDocumento } from '../services/documentos.ts';
 import { crearXlsx, enviarXlsx } from '../services/excel.ts';
-import { obtenerEmpresa, obtenerTrabajador, type Contrato, type Empresa, type Trabajador } from '../services/rrhh.ts';
+import { obtenerEmpresa, obtenerTrabajador, saldoVacaciones, type Contrato, type Empresa, type Trabajador } from '../services/rrhh.ts';
+import { archivoLre, archivoPrevired, type Archivo, type FilaPrevisional } from '../services/previsionales.ts';
 import {
   calcular,
   columnasDeCalculo,
   contratoDelPeriodo,
   liquidacionesDelPeriodo,
   parametrosDelPeriodo,
+  pdfFiniquito,
   pdfLiquidacion,
   type Liquidacion,
 } from '../services/remuneraciones.ts';
@@ -21,10 +23,13 @@ import { PREFIJO_PRIVADO } from './rrhh.ts';
 import { idDeRuta, validar } from '../validar.ts';
 import { limitesPeriodo, nombrePeriodo } from '../../shared/contabilidad.ts';
 import { formatearRut } from '../../shared/rut.ts';
-import { NOMBRE_AFP, NOMBRE_SALUD, nombreCompleto } from '../../shared/rrhh.ts';
+import { causalTermino, NOMBRE_AFP, NOMBRE_SALUD, nombreCompleto } from '../../shared/rrhh.ts';
 import {
+  calcularFiniquito,
   diasDelMes,
+  finiquitoSchema,
   liquidacionSchema,
+  topeGratificacion,
   NOMBRE_ESTADO_LIQUIDACION,
   parametrosSchema,
   REFERENCIA,
@@ -538,3 +543,143 @@ rutasRemuneraciones.get('/periodos/:periodo/excel', async (req, res) => {
   enviarXlsx(res, `libro-remuneraciones-${periodo}.xlsx`, buffer);
 });
 
+
+// ─── Previred y Libro de Remuneraciones Electrónico ──────────────────────────
+
+/** Liquidaciones emitidas del mes, con la ficha y el contrato de cada una, ordenadas por nombre. */
+async function filasPrevisionales(db: Db, empresaId: number, periodo: string): Promise<FilaPrevisional[]> {
+  const liqs = (await liquidacionesDelPeriodo(db, empresaId, periodo)).filter((l) => l.estado === 'emitida');
+  if (!liqs.length) return [];
+  const fichas = await db.select().from(trabajadores).where(and(eq(trabajadores.empresaId, empresaId), inArray(trabajadores.id, liqs.map((l) => l.trabajadorId))));
+  const contr = await db.select().from(contratos).where(and(eq(contratos.empresaId, empresaId), inArray(contratos.id, liqs.map((l) => l.contratoId))));
+  return liqs
+    .map((l) => ({ l, t: fichas.find((f) => f.id === l.trabajadorId)!, c: contr.find((c) => c.id === l.contratoId)! }))
+    .sort((a, b) => nombreCompleto(a.t).localeCompare(nombreCompleto(b.t), 'es'));
+}
+
+async function enviarDeclaracion(
+  req: Parameters<Parameters<typeof rutasRemuneraciones.get>[1]>[0],
+  res: Response,
+  armar: (periodo: string, filas: FilaPrevisional[], p: Parametros) => Archivo,
+  nombre: (rut: string, aaaamm: string) => string,
+) {
+  const periodo = periodoDeRuta(req.params.periodo, res);
+  if (!periodo) return;
+  const db = obtenerDb();
+  const empresaId = req.empresaId!;
+  const filas = await filasPrevisionales(db, empresaId, periodo);
+  if (!filas.length) return res.status(409).json({ error: `No hay liquidaciones emitidas en ${nombrePeriodo(periodo)}. El archivo se arma con las emitidas.` });
+  const p = await parametrosDelPeriodo(db, empresaId, periodo);
+  const archivo = armar(periodo, filas, p.valores);
+  if (archivo.errores.length) {
+    return res.status(422).json({ error: 'Corrige estos datos antes de generar el archivo', errores: archivo.errores });
+  }
+  const empresa = await obtenerEmpresa(db, empresaId);
+  const rut = empresa.rut.replace(/[^0-9kK]/g, '').slice(0, -1);
+  // Previred y la DT esperan el archivo en ANSI (Windows-1252); los caracteres que usamos caben en latin1.
+  enviarArchivo(res, nombre(rut, periodo.replace('-', '')), 'text/plain; charset=windows-1252', Buffer.from(archivo.contenido, 'latin1'));
+}
+
+/** Archivo de largo fijo para cargar en Previred. */
+rutasRemuneraciones.get('/periodos/:periodo/previred', (req, res) =>
+  enviarDeclaracion(req, res, archivoPrevired, (rut, aaaamm) => `previred_${rut}_${aaaamm}.txt`),
+);
+
+/** Libro de Remuneraciones Electrónico para la Dirección del Trabajo. */
+rutasRemuneraciones.get('/periodos/:periodo/lre', (req, res) =>
+  enviarDeclaracion(req, res, archivoLre, (rut, aaaamm) => `${rut}_${aaaamm}.csv`),
+);
+
+// ─── Finiquito ───────────────────────────────────────────────────────────────
+
+/** El trabajador desvinculado, su último contrato y la UF del mes del término. */
+async function baseFiniquito(empresaId: number, valor: unknown, res: Response) {
+  const id = idDeRuta(valor);
+  const db = obtenerDb();
+  const t = id ? await obtenerTrabajador(db, empresaId, id) : null;
+  if (!t) {
+    res.status(404).json({ error: 'No existe el trabajador' });
+    return null;
+  }
+  if (t.estado !== 'desvinculado' || !t.fechaTermino) {
+    res.status(409).json({ error: 'Primero desvincula al trabajador desde su ficha, con la fecha y la causal de término' });
+    return null;
+  }
+  const c = await contratoDelPeriodo(db, t, t.fechaTermino.slice(0, 7));
+  const p = await parametrosDelPeriodo(db, empresaId, t.fechaTermino.slice(0, 7));
+  return { db, t, c, fechaTermino: t.fechaTermino, p };
+}
+
+/** Lo que se sabe para el finiquito: causal, última remuneración según el contrato y saldo de feriado. */
+rutasRemuneraciones.get('/finiquitos/:trabajadorId', async (req, res) => {
+  const base = await baseFiniquito(req.empresaId!, req.params.trabajadorId, res);
+  if (!base) return;
+  const { db, t, c, fechaTermino, p } = base;
+  const saldo = await saldoVacaciones(db, t);
+  const partes: { concepto: string; monto: number }[] = [];
+  if (c) {
+    partes.push({ concepto: 'Sueldo base', monto: c.sueldoBase });
+    if (c.gratificacion === 'art50') {
+      partes.push({ concepto: 'Gratificación mensual (art. 50)', monto: Math.min(Math.round(c.sueldoBase * 0.25), topeGratificacion(p.valores.ingresoMinimo)) });
+    }
+    if (c.colacion > 0) partes.push({ concepto: 'Colación', monto: c.colacion });
+    if (c.movilizacion > 0) partes.push({ concepto: 'Movilización', monto: c.movilizacion });
+  }
+  const [documento] = await db
+    .select({ id: documentos.id, subidoEn: documentos.subidoEn })
+    .from(documentos)
+    .where(and(eq(documentos.empresaId, t.empresaId), eq(documentos.entidad, 'trabajador'), eq(documentos.entidadId, String(t.id)), eq(documentos.categoria, `${PREFIJO_PRIVADO}finiquito`)))
+    .orderBy(sql`${documentos.id} desc`)
+    .limit(1);
+  res.json({
+    trabajador: { id: t.id, nombre: nombreCompleto(t), rut: t.rut, fechaIngreso: t.fechaIngreso, motivoTermino: t.motivoTermino },
+    fechaTermino,
+    causal: t.causalTermino,
+    contrato: c ? { id: c.id, tipo: c.tipo, cargo: c.cargo } : null,
+    remuneracion: { total: partes.reduce((s, x) => s + x.monto, 0), partes },
+    diasFeriado: Math.max(0, saldo.saldo),
+    uf: p.valores.uf,
+    origenUf: p.origen,
+    ultimoFiniquito: documento ?? null,
+  });
+});
+
+rutasRemuneraciones.post('/finiquitos/:trabajadorId/calcular', async (req, res) => {
+  const base = await baseFiniquito(req.empresaId!, req.params.trabajadorId, res);
+  if (!base) return;
+  const datos = validar(finiquitoSchema, req.body, res);
+  if (!datos) return;
+  res.json(calcularFiniquito({ ...datos, fechaIngreso: base.t.fechaIngreso, fechaTermino: base.fechaTermino, uf: base.p.valores.uf }));
+});
+
+/**
+ * Genera el finiquito en PDF y lo guarda en los documentos del trabajador, oculto en su portal
+ * hasta que se suba la versión firmada. También deja la causal en la ficha.
+ */
+rutasRemuneraciones.post('/finiquitos/:trabajadorId', async (req, res) => {
+  const base = await baseFiniquito(req.empresaId!, req.params.trabajadorId, res);
+  if (!base) return;
+  const datos = validar(finiquitoSchema, req.body, res);
+  if (!datos) return;
+  const { db, t, c, fechaTermino, p } = base;
+  const calculo = calcularFiniquito({ ...datos, fechaIngreso: t.fechaIngreso, fechaTermino, uf: p.valores.uf });
+  const empresa = await obtenerEmpresa(db, t.empresaId);
+  const pdf = await pdfFiniquito(empresa, t, c, fechaTermino, datos, calculo, p.valores.uf);
+  const documentoId = await db.transaction(async (tx) => {
+    if (t.causalTermino !== datos.causal) await tx.update(trabajadores).set({ causalTermino: datos.causal }).where(eq(trabajadores.id, t.id));
+    const id = await guardarDocumento(tx, {
+      empresaId: t.empresaId,
+      usuarioId: req.usuarioId!,
+      nombre: `finiquito-${t.rut}.pdf`,
+      tipoMime: 'application/pdf',
+      contenido: pdf,
+      categoria: `${PREFIJO_PRIVADO}finiquito`,
+      descripcion: `Finiquito (${causalTermino(datos.causal)!.articulo}), por ${calculo.total.toLocaleString('es-CL')} pesos. Modelo para firmar.`,
+      entidad: 'trabajador',
+      entidadId: String(t.id),
+    });
+    await registrarAuditoria({ empresaId: t.empresaId, usuarioId: req.usuarioId, accion: 'finiquito', entidad: 'trabajador', entidadId: t.id, detalle: { ...datos, total: calculo.total } }, tx);
+    return id;
+  });
+  res.status(201).json({ documentoId, calculo });
+});

@@ -8,14 +8,17 @@ import request from 'supertest';
 import { readSheet } from 'read-excel-file/node';
 import { comoBuffer, entrarComo, prepararApp } from './ayuda.ts';
 import {
+  calcularFiniquito,
   calcularLiquidacion,
   diasDelMes,
+  feriadoEnDiasCorridos,
   impuestoUnico,
   parametrosSchema,
   REFERENCIA,
   topeGratificacion,
   type EntradaLiquidacion,
 } from '../shared/remuneraciones.ts';
+import { LARGO_PREVIRED, isapreDesdeTexto } from '../server/services/previsionales.ts';
 
 const p = REFERENCIA.valores;
 
@@ -119,6 +122,54 @@ describe('cálculo de la liquidación', () => {
   });
 });
 
+describe('finiquito', () => {
+  const comun = { avisoPrevioDado: false, otrosHaberes: [], descuentos: [], uf: 41_439.89 };
+
+  it('pasa el feriado de días hábiles a días corridos', () => {
+    // Desde el martes 1 de diciembre de 2026: 10 hábiles llegan al martes 15 (sábados, domingos y el 8 no cuentan).
+    expect(feriadoEnDiasCorridos('2026-11-30', 10)).toBe(15);
+    expect(feriadoEnDiasCorridos('2026-11-30', 10.5)).toBe(15.5);
+    expect(feriadoEnDiasCorridos('2026-11-30', 0)).toBe(0);
+  });
+
+  it('paga años de servicio, aviso previo y feriado por necesidades de la empresa', () => {
+    const c = calcularFiniquito({ ...comun, causal: 18, remuneracion: 1_000_000, diasFeriado: 10, fechaIngreso: '2020-03-01', fechaTermino: '2026-11-30' });
+    // 6 años completos y 9 meses: la fracción sobre seis meses suma un año.
+    expect(c.aniosServicio).toBe(6);
+    expect(c.aniosIndemnizados).toBe(7);
+    expect(c.indemnizacionAnios).toBe(7_000_000);
+    expect(c.avisoPrevio).toBe(1_000_000);
+    expect(c.feriado).toBe(500_000);
+    expect(c.total).toBe(8_500_000);
+    const avisado = calcularFiniquito({ ...comun, avisoPrevioDado: true, causal: 18, remuneracion: 1_000_000, diasFeriado: 0, fechaIngreso: '2020-03-01', fechaTermino: '2026-11-30' });
+    expect(avisado.avisoPrevio).toBe(0);
+  });
+
+  it('no indemniza la renuncia, topa en 90 UF y 11 años y pide un año de servicio', () => {
+    const renuncia = calcularFiniquito({ ...comun, causal: 4, remuneracion: 1_000_000, diasFeriado: 0, fechaIngreso: '2010-01-01', fechaTermino: '2026-11-30' });
+    expect(renuncia.total).toBe(0);
+    const largo = calcularFiniquito({ ...comun, causal: 18, remuneracion: 5_000_000, diasFeriado: 0, fechaIngreso: '2010-01-01', fechaTermino: '2026-11-30' });
+    expect(largo.baseIndemnizacion).toBe(Math.round(90 * comun.uf));
+    expect(largo.aniosIndemnizados).toBe(11);
+    expect(largo.avisos.length).toBe(2);
+    const corto = calcularFiniquito({ ...comun, causal: 18, remuneracion: 1_000_000, diasFeriado: 0, fechaIngreso: '2026-03-01', fechaTermino: '2026-11-30' });
+    expect(corto.indemnizacionAnios).toBe(0);
+    expect(corto.avisoPrevio).toBe(1_000_000);
+  });
+});
+
+describe('archivos previsionales', () => {
+  it('el registro de Previred mide 861 caracteres', () => {
+    expect(LARGO_PREVIRED).toBe(861);
+  });
+
+  it('reconoce las isapres escritas a mano', () => {
+    expect(isapreDesdeTexto('Isapre Banmédica')?.previred).toBe('01');
+    expect(isapreDesdeTexto('NUEVA MAS VIDA')?.lre).toBe(43);
+    expect(isapreDesdeTexto('Otra')).toBeNull();
+  });
+});
+
 const URL_PRUEBAS = process.env.TEST_DATABASE_URL;
 
 describe.skipIf(!URL_PRUEBAS)('Remuneraciones', () => {
@@ -146,6 +197,7 @@ describe.skipIf(!URL_PRUEBAS)('Remuneraciones', () => {
     salud: 'isapre',
     isapre: 'Colmena',
     planIsapreUf: 3,
+    sexo: 'F',
   };
   const pedro = {
     rut: '16.000.222-0',
@@ -327,6 +379,59 @@ describe.skipIf(!URL_PRUEBAS)('Remuneraciones', () => {
     expect(lineas.reduce((s, l) => s + l.debe - l.haber, 0)).toBe(0);
   });
 
+  it('arma el archivo de Previred y el Libro de Remuneraciones Electrónico', async () => {
+    expect((await rrhh.get('/api/remuneraciones/periodos/2027-01/previred')).status).toBe(409);
+    // A Pedro le falta el sexo en la ficha, y falta la comuna en los parámetros.
+    const sinSexo = await rrhh.get(`/api/remuneraciones/periodos/${MES}/previred`);
+    expect(sinSexo.status).toBe(422);
+    expect(sinSexo.body.errores).toEqual(['Pedro Muñoz: falta el sexo en la ficha.']);
+    const ficha = (await rrhh.get(`/api/rrhh/trabajadores/${idPedro}`)).body;
+    expect((await rrhh.put(`/api/rrhh/trabajadores/${idPedro}`).send({ ...pedro, sexo: 'M', rut: ficha.rut })).status).toBe(200);
+
+    const res = await rrhh.get(`/api/remuneraciones/periodos/${MES}/previred`).buffer(true).parse(comoBuffer);
+    expect(res.status).toBe(200);
+    expect(res.headers['content-disposition']).toMatch(/previred_76543210_202612\.txt/);
+    const lineas = (res.body as Buffer).toString('latin1').split('\r\n').filter(Boolean);
+    expect(lineas).toHaveLength(2);
+    for (const l of lineas) expect(l).toHaveLength(861);
+    const [lCamila, lPedro] = lineas as [string, string];
+    // Van ordenados por nombre: Camila Andrea Rojas y luego Pedro Muñoz.
+    expect(lCamila.slice(0, 12)).toBe('000150001110');
+    expect(lCamila.slice(12, 42).trim()).toBe('ROJAS');
+    expect(lCamila.slice(172, 174)).toBe('34'); // AFP Modelo
+    expect(lCamila.slice(615, 617)).toBe('04'); // Colmena
+    expect(lPedro.slice(12, 42).trim()).toBe('MUÑOZ');
+    expect(lPedro.slice(122, 124)).toBe('16'); // días trabajados
+    expect(lPedro.slice(126, 128)).toBe('07'); // contratación a plazo fijo en el mes
+    expect(lPedro.slice(128, 138)).toBe('16/12/2026');
+    expect(lPedro.slice(148, 149)).toBe('A');
+    expect(lPedro.slice(615, 617)).toBe('07'); // Fonasa
+
+    const sinComuna = await rrhh.get(`/api/remuneraciones/periodos/${MES}/lre`);
+    expect(sinComuna.status).toBe(422);
+    expect(sinComuna.body.errores[0]).toMatch(/comuna/);
+    await rrhh.put(`/api/remuneraciones/parametros/${MES}`).send({ ...REFERENCIA.valores, comunaServicios: 13123, organismoLey16744: 1 });
+    const lre = await rrhh.get(`/api/remuneraciones/periodos/${MES}/lre`).buffer(true).parse(comoBuffer);
+    expect(lre.status).toBe(200);
+    expect(lre.headers['content-disposition']).toMatch(/76543210_202612\.csv/);
+    const filas = (lre.body as Buffer).toString('latin1').split('\r\n').filter(Boolean).map((f) => f.split(';'));
+    expect(filas).toHaveLength(3);
+    const columna = (codigo: number) => filas[0]!.findIndex((c) => c.endsWith(`(${codigo})`));
+    expect(filas[0]![0]).toBe('Rut trabajador(1101)');
+    expect(filas.every((f) => f.length === filas[0]!.length)).toBe(true);
+    const camilaLre = filas.find((f) => f[0] === '15000111-0')!;
+    expect(camilaLre[columna(1106)]).toBe('13123');
+    expect(camilaLre[columna(1105)]).toBe('13');
+    expect(camilaLre[columna(1141)]).toBe('103');
+    expect(camilaLre[columna(1143)]).toBe('4');
+    expect(camilaLre[columna(1152)]).toBe('1');
+    const liq = (await rrhh.get(`/api/remuneraciones/liquidaciones/${liqCamila}`)).body;
+    expect(Number(camilaLre[columna(5501)])).toBe(liq.calculo.liquido);
+    const pedroLre = filas.find((f) => f[0] === '16000222-0')!;
+    expect(pedroLre[columna(3188)]).toBe('100000');
+    expect(pedroLre[columna(1114)]).toBe('A');
+  });
+
   it('anula una emitida, la saca del portal y permite rehacerla', async () => {
     expect((await rrhh.post(`/api/remuneraciones/liquidaciones/${liqCamila}/anular`).send({ motivo: '' })).status).toBe(400);
     const res = await rrhh.post(`/api/remuneraciones/liquidaciones/${liqCamila}/anular`).send({ motivo: 'Faltó el bono de diciembre' });
@@ -347,5 +452,33 @@ describe.skipIf(!URL_PRUEBAS)('Remuneraciones', () => {
     const enero = await rrhh.post('/api/remuneraciones/liquidaciones').send({ trabajadorId: idPedro, periodo: '2027-01', diasTrabajados: 30 });
     expect(enero.status).toBe(409);
     expect(enero.body.error).toMatch(/parámetros/);
+  });
+
+  it('prepara el finiquito de un trabajador desvinculado', async () => {
+    expect((await rrhh.get(`/api/remuneraciones/finiquitos/${idCamila}`)).status).toBe(409);
+    const malo = await rrhh.post(`/api/rrhh/trabajadores/${idCamila}/desvincular`).send({ fechaTermino: '2026-12-31', causalTermino: 99, motivoTermino: 'x' });
+    expect(malo.status).toBe(400);
+    const res = await rrhh
+      .post(`/api/rrhh/trabajadores/${idCamila}/desvincular`)
+      .send({ fechaTermino: '2026-12-31', causalTermino: 18, motivoTermino: 'Reestructuración del área' });
+    expect(res.status).toBe(200);
+
+    const sugerencia = (await rrhh.get(`/api/remuneraciones/finiquitos/${idCamila}`)).body;
+    expect(sugerencia).toMatchObject({ causal: 18, fechaTermino: '2026-12-31', ultimoFiniquito: null });
+    // Sueldo, gratificación con tope, colación y movilización.
+    expect(sugerencia.remuneracion.total).toBe(950_000 + 219_115 + 40_000 + 30_000);
+
+    const datos = { causal: 18, avisoPrevioDado: false, remuneracion: 1_239_115, diasFeriado: 0, descuentos: [{ nombre: 'Préstamo', monto: 39_115 }] };
+    const calculo = (await rrhh.post(`/api/remuneraciones/finiquitos/${idCamila}/calcular`).send(datos)).body;
+    expect(calculo).toMatchObject({ aniosServicio: 3, aniosIndemnizados: 3, indemnizacionAnios: 3 * 1_239_115, avisoPrevio: 1_239_115 });
+    expect(calculo.total).toBe(4 * 1_239_115 - 39_115);
+
+    const hecho = await rrhh.post(`/api/remuneraciones/finiquitos/${idCamila}`).send(datos);
+    expect(hecho.status).toBe(201);
+    const docs = (await rrhh.get(`/api/rrhh/trabajadores/${idCamila}/documentos`)).body;
+    expect(docs).toEqual(expect.arrayContaining([expect.objectContaining({ id: hecho.body.documentoId, categoria: 'finiquito', visibleTrabajador: false })]));
+    const pdf = await rrhh.get(`/api/rrhh/trabajadores/${idCamila}/documentos/${hecho.body.documentoId}`).buffer(true).parse(comoBuffer);
+    expect((pdf.body as Buffer).subarray(0, 4).toString()).toBe('%PDF');
+    expect((await vendedor.get(`/api/remuneraciones/finiquitos/${idCamila}`)).status).toBe(403);
   });
 });

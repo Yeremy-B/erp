@@ -71,6 +71,13 @@
       "when": 1797369935729,
       "tag": "0009_remuneraciones",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797371175971,
+      "tag": "0010_finiquito",
+      "breakpoints": true
     }
   ]
 }
