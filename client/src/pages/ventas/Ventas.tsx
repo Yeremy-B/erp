@@ -39,7 +39,7 @@ export function Ventas() {
 
   return (
     <div className="max-w-6xl space-y-6">
-      <Titulo descripcion="Cotizaciones, facturas, boletas y notas de crédito. Son documentos internos: no se envían al SII hasta la etapa de facturación electrónica.">
+      <Titulo descripcion="Cotizaciones, facturas, boletas y notas de crédito. Se registran como documentos internos y desde cada uno se emite ante el SII, por ahora en simulación o en el ambiente de pruebas.">
         Ventas
       </Titulo>
 
@@ -116,6 +116,7 @@ export function Ventas() {
                       {NOMBRE_DOCUMENTO_VENTA[d.tipo]} N° {d.folio}
                     </Link>{' '}
                     {d.estado === 'anulado' && <Insignia>Anulada</Insignia>}
+                    {d.folioDte && d.estadoDte !== 'error' && <Insignia tono="azul">SII {d.folioDte}</Insignia>}
                   </td>
                   <td className="px-4 py-2">
                     {d.clienteRazonSocial ?? 'Sin cliente'}

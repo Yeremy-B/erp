@@ -27,6 +27,7 @@ const MENU: { titulo?: string; enlaces: Enlace[] }[] = [
     titulo: 'Gestión',
     enlaces: [
       { a: '/ventas', texto: 'Ventas' },
+      { a: '/ventas/facturacion', texto: 'Facturación electrónica' },
       { a: '/inventario', texto: 'Inventario' },
       { a: '/compras', texto: 'Compras' },
       { a: '/contabilidad', texto: 'Contabilidad', roles: ['administrador', 'contabilidad'] },

@@ -8,6 +8,7 @@ import { formatearCantidad, formatearDia, formatearPesos } from '../../../../sha
 import { formatearRut } from '../../../../shared/rut.ts';
 import { Pagos } from '../../components/Pagos.tsx';
 import { puedeEmitir, type DocumentoCompleto } from './tipos.ts';
+import { PanelDte } from './PanelDte.tsx';
 
 export function DetalleDocumento() {
   const { id } = useParams();
@@ -54,6 +55,7 @@ export function DetalleDocumento() {
       <div className="flex flex-wrap items-start gap-3">
         <Titulo descripcion={`Emitido el ${formatearDia(doc.fecha)}${doc.fechaVencimiento ? `, ${esCotizacion ? 'válido' : 'vence'} hasta el ${formatearDia(doc.fechaVencimiento)}` : ''}`}>
           {doc.nombreTipo} N° {doc.folio} {!emitido && <Insignia>Anulada</Insignia>}
+          {doc.dte?.folioDte && doc.dte.estado !== 'error' && <Insignia tono="azul">Folio SII {doc.dte.folioDte}</Insignia>}
         </Titulo>
         <div className="ml-auto flex flex-wrap gap-2">
           <a className="boton-secundario" href={`/api/ventas/${doc.id}/pdf?ver=1`} target="_blank" rel="noopener">
@@ -94,11 +96,7 @@ export function DetalleDocumento() {
         </div>
       )}
 
-      {!esCotizacion && (
-        <Aviso tipo="info">
-          Documento interno sin validez tributaria: no fue emitido ante el SII. La emisión electrónica llega en la etapa de DTE.
-        </Aviso>
-      )}
+      <PanelDte doc={doc} rol={rol} cambiar={setDoc} />
 
       <div className="tarjeta grid gap-4 text-sm sm:grid-cols-2">
         <div>

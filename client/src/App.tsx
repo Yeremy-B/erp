@@ -18,6 +18,7 @@ import { PlanDeCuentas } from './pages/maestros/PlanDeCuentas.tsx';
 import { Terceros } from './pages/maestros/Terceros.tsx';
 import { Productos } from './pages/maestros/Productos.tsx';
 import { Ventas } from './pages/ventas/Ventas.tsx';
+import { FacturacionElectronica } from './pages/ventas/FacturacionElectronica.tsx';
 import { NuevoDocumento } from './pages/ventas/NuevoDocumento.tsx';
 import { DetalleDocumento } from './pages/ventas/DetalleDocumento.tsx';
 import { Inventario } from './pages/inventario/Inventario.tsx';
@@ -81,6 +82,7 @@ export function App() {
         <Route path="maestros/productos" element={<Productos />} />
         <Route path="ventas" element={<Ventas />} />
         <Route path="ventas/nuevo" element={<NuevoDocumento key={location.search} />} />
+        <Route path="ventas/facturacion" element={<FacturacionElectronica />} />
         <Route path="ventas/:id" element={<DetalleDocumento />} />
         <Route path="inventario" element={<Inventario />} />
         <Route path="inventario/kardex/:productoId" element={<KardexProducto />} />

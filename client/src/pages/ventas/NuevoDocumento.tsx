@@ -245,7 +245,7 @@ export function NuevoDocumento() {
         descripcion={
           tipo === 'cotizacion'
             ? 'La cotización dura 30 días y después se puede convertir en factura o boleta.'
-            : 'Documento interno, sin validez tributaria hasta que el sistema emita ante el SII.'
+            : 'Se guarda como documento interno. Después, desde el documento, se emite ante el SII.'
         }
       >
         {origen
