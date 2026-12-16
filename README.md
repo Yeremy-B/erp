@@ -2,7 +2,7 @@
 
 ERP web para pymes chilenas: contabilidad, recursos humanos, ventas, compras e inventario, con documentos reales que se suben y se descargan.
 
-Se construye por etapas, en el orden del informe de investigación. Esta rama contiene hasta la **etapa 7 (recursos humanos)**.
+Se construye por etapas, en el orden del informe de investigación. Esta rama contiene hasta la **etapa 9 (facturación electrónica en ambiente de pruebas)**.
 
 ## Plan por etapas
 
@@ -17,7 +17,7 @@ Se construye por etapas, en el orden del informe de investigación. Esta rama co
 | 6. Reportes | Cobros de facturas, libros de compra y venta, IVA mensual, por cobrar y por pagar por antigüedad, estado de resultados y balance general, todo exportable a Excel | Lista |
 | 7. RR.HH. | Ficha del trabajador, contratos (PDF generado y versión firmada subida), documentos por trabajador, vacaciones, portal del trabajador | Lista |
 | 8. Remuneraciones | Liquidación en PDF, Previred, Libro de Remuneraciones Electrónico, finiquitos, centralización contable | Lista |
-| 9. Facturación electrónica | Emisión de DTE a través de un proveedor autorizado por el SII, en ambiente de pruebas | Pendiente |
+| 9. Facturación electrónica | Emisión de DTE a través de un proveedor autorizado por el SII, en ambiente de pruebas, o en simulación sin cuenta de proveedor | Lista (pruebas) |
 
 Las remuneraciones van al final porque sus reglas cambian seguido (la reforma previsional de agosto de 2026 agregó cotizaciones del empleador y un campo nuevo en Previred).
 
@@ -111,7 +111,7 @@ TEST_DATABASE_URL=postgres://usuario:clave@localhost:5432/erp_test npm test
 ## Ventas
 
 - **Documentos:** cotización, factura, boleta y nota de crédito. Cada tipo lleva su propio folio correlativo por empresa, sin saltos ni repetidos.
-- **Son internos.** Hasta la etapa de facturación electrónica no se envían al SII: el PDF lo dice en rojo ("documento interno sin validez tributaria") y los folios son solo de este sistema. Sirven para ordenar las ventas, cotizar y tener los montos listos para contabilidad.
+- **Son internos hasta emitirlos como DTE.** Mientras no se emitan en **Facturación electrónica**, no van al SII: el PDF lo dice en rojo ("documento interno sin validez tributaria") y los folios son solo de este sistema. Sirven para ordenar las ventas, cotizar y tener los montos listos para contabilidad.
 - **Montos:** precio neto por línea, cantidades con hasta 3 decimales, descuento en pesos por línea y líneas exentas. Cada línea se redondea al peso y el IVA se calcula una vez sobre el neto total.
 - **Cotizaciones:** duran 30 días, se pueden anular y se convierten en factura o boleta una sola vez.
 - **Notas de crédito:** corrigen una factura o boleta del mismo cliente y no pueden superar lo que queda por corregir. Las facturas y boletas no se anulan ni se editan.
@@ -142,6 +142,7 @@ TEST_DATABASE_URL=postgres://usuario:clave@localhost:5432/erp_test npm test
 - **Por pagar:** saldo por proveedor, separando lo vencido de lo que vence más adelante, exportable a Excel.
 - **Libro de compras a Excel** con filtros; las notas de crédito van en negativo y los anulados en cero.
 - **Archivos del proveedor:** el PDF o XML se adjunta en la misma compra y queda también en Documentos.
+- **Cargar desde XML:** al registrar una factura se puede subir el XML de la factura electrónica del proveedor (un DTE o un EnvioDTE con un solo documento, tipos 33 y 34). Llena el folio, las fechas, las líneas y el IVA; busca al proveedor por RUT y ofrece registrarlo con los datos del XML; avisa si la factura es para otro RUT o si ya está registrada. Las líneas llegan sin producto: si la mercadería debe entrar a bodega, se elige el producto en cada una. El XML queda adjunto a la compra. La firma del documento no se verifica.
 - Registran, anulan y pagan administración y contabilidad; ventas solo consulta.
 
 ## Contabilidad
@@ -194,6 +195,15 @@ TEST_DATABASE_URL=postgres://usuario:clave@localhost:5432/erp_test npm test
 - **Archivo Previred** (formato de largo fijo por posición, versión de julio de 2025 con la reforma: 105 campos, 861 caracteres por trabajador) y **Libro de Remuneraciones Electrónico** para la Dirección del Trabajo (CSV separado por punto y coma). Se arman con las liquidaciones emitidas y usan tres datos de la empresa que van en los parámetros del mes: organismo de la Ley 16.744, caja de compensación y código de la comuna donde se trabaja. Si falta algo en una ficha (sexo, isapre que no se reconoce, causal de término), la descarga dice qué corregir. **Por confirmar con los validadores de Previred y de la DT antes de usarlos en serio:** el aporte de 0,1 % del empleador a la cuenta individual no tiene campo propio en el formato de Previred que se revisó; el LRE todavía no tiene columnas publicadas para los aportes de la reforma (no se informan y no suman en el total de aportes); y el manual del LRE no fija el texto del encabezado, que va como "Nombre(código)".
 - **Finiquito:** para un trabajador desvinculado (la causal se elige al desvincular). Calcula la indemnización por años de servicio (30 días por año y fracción sobre seis meses, tope de 11 años y base máxima de 90 UF) y el aviso previo cuando la causal es del art. 161 o 163 bis, y el feriado pendiente pasado a días corridos. Se agregan otros haberes y descuentos. El PDF queda en los documentos del trabajador, oculto en su portal: es un modelo que se firma ante ministro de fe o en el portal de la DT, y la versión firmada se sube a la ficha.
 - **No considera todavía:** APV, trabajo pesado, pensionados ni mayores de 65 años, licencias médicas, el seguro de cesantía después de 11 años de contrato, semana corrida ni la reliquidación de la asignación familiar con el tramo que informa el IPS. Esos casos se ajustan a mano. **Cada liquidación es un cálculo para revisar**, no reemplaza la revisión de quien lleva las remuneraciones.
+
+## Facturación electrónica
+
+- **Proveedor autorizado:** el sistema no firma ni envía al SII por su cuenta. Usa un proveedor que lo hace (por ahora [LibreDTE](https://www.libredte.cl)) o una **simulación** que arma el XML con el formato del SII, sin firma ni timbre, para probar el flujo sin cuenta.
+- **Solo ambiente de pruebas:** con LibreDTE los documentos van a certificación del SII. La emisión en producción no está habilitada en esta etapa. Los PDF dicen "simulación" o "ambiente de pruebas" y que no tienen validez tributaria.
+- **Configuración** (Ventas → Facturación electrónica, solo administración): proveedor, giro como lo conoce el SII, códigos de actividad económica, sucursal y resolución.
+- **Emitir:** desde el detalle de cada factura, boleta o nota de crédito. Factura con líneas exentas y afectas va como factura (33), solo exentas como factura exenta (34); igual con boletas (39 y 41). La nota de crédito (61) necesita que el documento que corrige ya esté emitido como DTE en el mismo ambiente, y lo referencia con código 1 (anula) o 3 (corrige montos).
+- Se guardan el XML y el PDF del proveedor en Documentos, el folio del SII y el estado (enviado, aceptado, con reparos, rechazado, error). Un envío con error o rechazo se puede volver a emitir.
+- **Para usar LibreDTE:** crear la cuenta de la empresa, subir el certificado digital y los folios (CAF) de certificación en LibreDTE, y poner en `.env` `LIBREDTE_HASH` (la clave de API del usuario) y, si corresponde, `LIBREDTE_URL`. Estas claves nunca van en el código ni en la base.
 
 ## Documentos
 

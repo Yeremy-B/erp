@@ -1,7 +1,9 @@
 import { Router, type Request, type Response } from 'express';
 import { and, asc, desc, eq, gt, gte, ilike, lte, ne, or, type SQL } from 'drizzle-orm';
 import { obtenerDb } from '../db/index.ts';
-import { documentosCompra } from '../db/schema.ts';
+import { documentosCompra, empresas, terceros } from '../db/schema.ts';
+import { recibirArchivo } from '../services/documentos.ts';
+import { ErrorXml, leerXmlCompra } from '../services/xmlCompra.ts';
 import { crearXlsx, enviarXlsx, hoyEnChile } from '../services/excel.ts';
 import { ErrorNegocio } from '../services/errores.ts';
 import {
@@ -197,6 +199,47 @@ rutasCompras.get('/:id', async (req, res) => {
   const doc = await obtenerDocumentoCompra(obtenerDb(), req.empresaId!, id);
   if (!doc) return res.status(404).json({ error: 'Documento no encontrado' });
   res.json(doc);
+});
+
+/**
+ * Lee el XML de una factura electrónica del proveedor y devuelve los datos para llenar el
+ * formulario. No registra nada.
+ */
+rutasCompras.post('/leer-xml', recibirArchivo, async (req, res) => {
+  if (!puedeRegistrar(req)) return res.status(403).json({ error: 'Tu rol no puede registrar compras' });
+  if (!req.file) return res.status(400).json({ error: 'Elige el archivo XML' });
+  let leida;
+  try {
+    leida = leerXmlCompra(req.file.buffer);
+  } catch (e) {
+    if (e instanceof ErrorXml) return res.status(422).json({ error: e.message });
+    throw e;
+  }
+  const db = obtenerDb();
+  const [empresa] = await db.select({ rut: empresas.rut }).from(empresas).where(eq(empresas.id, req.empresaId!));
+  const [proveedor] = await db
+    .select({ id: terceros.id, rut: terceros.rut, razonSocial: terceros.razonSocial, plazoPagoDias: terceros.plazoPagoDias, activo: terceros.activo, esProveedor: terceros.esProveedor })
+    .from(terceros)
+    .where(and(eq(terceros.empresaId, req.empresaId!), eq(terceros.rut, leida.emisor.rut)));
+  const [duplicado] = proveedor
+    ? await db
+        .select({ id: documentosCompra.id })
+        .from(documentosCompra)
+        .where(
+          and(
+            eq(documentosCompra.empresaId, req.empresaId!),
+            eq(documentosCompra.terceroId, proveedor.id),
+            eq(documentosCompra.tipo, 'factura'),
+            eq(documentosCompra.folio, leida.folio),
+            ne(documentosCompra.estado, 'anulado'),
+          ),
+        )
+    : [];
+  const avisos = [...leida.avisos];
+  if (leida.receptorRut && empresa && leida.receptorRut !== empresa.rut) {
+    avisos.unshift(`La factura está emitida a otro RUT (${formatearRut(leida.receptorRut)}), no a esta empresa.`);
+  }
+  res.json({ ...leida, avisos, proveedor: proveedor ?? null, duplicadoId: duplicado?.id ?? null });
 });
 
 rutasCompras.post('/', async (req, res) => {

@@ -56,6 +56,22 @@ function montoDeLinea(l: LineaEditable): number | null {
 
 const enteroPositivo = (texto: string) => Math.max(0, Math.trunc(Number(texto) || 0));
 
+/** Lo que devuelve el servidor al leer el XML de una factura del proveedor. */
+interface XmlLeido {
+  folio: number;
+  fecha: string;
+  fechaVencimiento: string | null;
+  emisor: { rut: string; razonSocial: string; giro: string | null; direccion: string | null; comuna: string | null; ciudad: string | null };
+  neto: number;
+  exento: number;
+  iva: number;
+  total: number;
+  lineas: { codigo: string | null; descripcion: string; cantidad: number; unidad: string; precioUnitario: number; descuento: number; exento: boolean }[];
+  avisos: string[];
+  proveedor: (TerceroElegido & { esProveedor: boolean }) | null;
+  duplicadoId: number | null;
+}
+
 export function NuevaCompra() {
   const { sesion } = useSesion();
   const rol = sesion?.empresaActiva?.rol;
@@ -80,6 +96,9 @@ export function NuevaCompra() {
   const [error, setError] = useState<{ campo?: string; mensaje: string } | null>(null);
   const [confirmando, setConfirmando] = useState(false);
   const [guardando, setGuardando] = useState(false);
+  // Factura leída desde el XML del proveedor: se adjunta a la compra al registrarla.
+  const [xml, setXml] = useState<{ archivo: File; leida: XmlLeido } | null>(null);
+  const [leyendoXml, setLeyendoXml] = useState(false);
 
   useEffect(() => {
     api
@@ -170,6 +189,67 @@ export function NuevaCompra() {
     });
   }
 
+  async function leerXml(archivo: File) {
+    setError(null);
+    setLeyendoXml(true);
+    try {
+      const datos = new FormData();
+      datos.append('archivo', archivo);
+      const leida = await api.post<XmlLeido>('/compras/leer-xml', datos);
+      setXml({ archivo, leida });
+      setFolio(String(leida.folio));
+      setFecha(leida.fecha);
+      setVencimiento(leida.fechaVencimiento);
+      setProveedor(leida.proveedor && leida.proveedor.esProveedor && leida.proveedor.activo ? leida.proveedor : null);
+      setLineas(
+        leida.lineas.map((l) => ({
+          clave: siguienteClave++,
+          productoId: null,
+          esServicio: false,
+          codigo: l.codigo ?? '',
+          descripcion: l.descripcion,
+          cantidad: String(l.cantidad),
+          unidad: l.unidad,
+          precioUnitario: l.precioUnitario,
+          descuento: l.descuento,
+          exento: l.exento,
+        })),
+      );
+      const totales = calcularTotales(leida.lineas);
+      setIvaPapel(leida.iva !== totales.iva ? String(leida.iva) : null);
+    } catch (err) {
+      setError({ mensaje: mensajeDeError(err) });
+    } finally {
+      setLeyendoXml(false);
+    }
+  }
+
+  async function registrarProveedorDelXml() {
+    if (!xml) return;
+    const e = xml.leida.emisor;
+    setError(null);
+    try {
+      if (xml.leida.proveedor) {
+        // Ya existe en el sistema pero no como proveedor (o está inactivo): se marca y se activa.
+        const t = await api.put<TerceroElegido>(`/terceros/${xml.leida.proveedor.id}`, { ...(await api.get<Record<string, unknown>>(`/terceros/${xml.leida.proveedor.id}`)), esProveedor: true, activo: true });
+        setProveedor(t);
+      } else {
+        const t = await api.post<TerceroElegido>('/terceros', {
+          rut: e.rut,
+          razonSocial: e.razonSocial,
+          giro: e.giro ?? undefined,
+          direccion: e.direccion ?? undefined,
+          comuna: e.comuna ?? undefined,
+          ciudad: e.ciudad ?? undefined,
+          esProveedor: true,
+        });
+        setProveedor(t);
+      }
+    } catch (err) {
+      setError({ mensaje: mensajeDeError(err) });
+    }
+  }
+
   function revisar(e: FormEvent) {
     e.preventDefault();
     setError(null);
@@ -219,6 +299,16 @@ export function NuevaCompra() {
           exento: l.exento,
         })),
       });
+      if (xml) {
+        // El XML queda adjunto a la compra. Si falla, la compra ya está registrada y se puede adjuntar después.
+        const datos = new FormData();
+        datos.append('categoria', 'factura');
+        datos.append('descripcion', `XML de la factura N° ${doc.folio} de ${proveedor!.razonSocial}`.slice(0, 500));
+        datos.append('entidad', 'documento_compra');
+        datos.append('entidadId', String(doc.id));
+        datos.append('archivo', xml.archivo);
+        await api.post('/documentos', datos).catch(() => undefined);
+      }
       navegar(`/compras/${doc.id}`, { replace: true });
     } catch (err) {
       setConfirmando(false);
@@ -238,6 +328,65 @@ export function NuevaCompra() {
       <Titulo descripcion="Copia los datos tal como vienen en el documento del proveedor. Los productos entran a bodega al costo neto de cada línea.">
         {factura ? `${nombre} sobre la factura N° ${factura.folio}` : `Registrar ${nombre.toLowerCase()}`}
       </Titulo>
+
+      {tipo === 'factura' && !confirmando && (
+        <div className="tarjeta space-y-3 text-sm">
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="flex-1 text-slate-700">
+              ¿Tienes el XML de la factura electrónica? Súbelo y se llenan el proveedor, el folio, las fechas y las líneas. Revisa todo antes de
+              registrar.
+            </p>
+            <label className="boton-secundario cursor-pointer">
+              {leyendoXml ? 'Leyendo…' : xml ? 'Leer otro XML' : 'Cargar desde XML'}
+              <input
+                type="file"
+                className="sr-only"
+                accept=".xml,application/xml,text/xml"
+                disabled={leyendoXml}
+                onChange={(e) => {
+                  const archivo = e.target.files?.[0];
+                  e.target.value = '';
+                  if (archivo) void leerXml(archivo);
+                }}
+              />
+            </label>
+          </div>
+          {xml && (
+            <div className="space-y-2">
+              <p className="text-slate-600">
+                Leído: factura N° {xml.leida.folio} de {xml.leida.emisor.razonSocial} ({formatearRut(xml.leida.emisor.rut)}), total{' '}
+                {formatearPesos(xml.leida.total)}. El XML quedará adjunto a la compra.
+              </p>
+              {xml.leida.duplicadoId && (
+                <Aviso>
+                  Esta factura ya está registrada.{' '}
+                  <Link className="underline" to={`/compras/${xml.leida.duplicadoId}`}>
+                    Ver la compra
+                  </Link>
+                </Aviso>
+              )}
+              {!proveedor && (
+                <div className="flex flex-wrap items-center gap-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2">
+                  <span className="flex-1">
+                    {xml.leida.proveedor ? `${xml.leida.emisor.razonSocial} existe pero no está activo como proveedor.` : `${xml.leida.emisor.razonSocial} no está registrado como proveedor.`}
+                  </span>
+                  <button type="button" className="boton-secundario" onClick={() => void registrarProveedorDelXml()}>
+                    {xml.leida.proveedor ? 'Marcar como proveedor' : 'Registrar con los datos del XML'}
+                  </button>
+                </div>
+              )}
+              {xml.leida.avisos.length > 0 && (
+                <ul className="list-disc space-y-1 pl-5 text-amber-800">
+                  {xml.leida.avisos.map((a) => (
+                    <li key={a}>{a}</li>
+                  ))}
+                </ul>
+              )}
+              <p className="text-xs text-slate-500">Las líneas llegan sin producto: elige el producto en cada una si la mercadería debe entrar a bodega.</p>
+            </div>
+          )}
+        </div>
+      )}
 
       <form onSubmit={revisar} className="space-y-6">
         <div className="tarjeta grid gap-4 sm:grid-cols-[1fr_10rem_10rem_10rem]">
