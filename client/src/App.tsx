@@ -35,6 +35,8 @@ import { FichaTrabajador } from './pages/rrhh/FichaTrabajador.tsx';
 import { Remuneraciones } from './pages/rrhh/Remuneraciones.tsx';
 import { Finiquito } from './pages/rrhh/Finiquito.tsx';
 import { Portal } from './pages/portal/Portal.tsx';
+import { PanelPractica } from './pages/practica/PanelPractica.tsx';
+import { CasoPractico } from './pages/practica/CasoPractico.tsx';
 
 export function App() {
   const { estado, sesion, cargando, errorConexion, recargar } = useSesion();
@@ -52,7 +54,8 @@ export function App() {
   if (estado.necesitaConfiguracionInicial && !sesion) return <ConfiguracionInicial />;
   if (!sesion) return <Login />;
   if (sesion.usuario.debeCambiarPassword) return <CambiarPassword obligatorio />;
-  if (!sesion.empresaActiva) return <ElegirEmpresa />;
+  // Quien revisa el modo práctica (el profesor) parte en el panel, aunque no tenga empresa propia.
+  if (!sesion.empresaActiva) return sesion.practica.revisa ? <PanelSinEmpresa /> : <ElegirEmpresa />;
 
   const esAdmin = sesion.empresaActiva.rol === 'administrador';
   const puedeContabilidad = esAdmin || sesion.empresaActiva.rol === 'contabilidad';
@@ -65,6 +68,7 @@ export function App() {
         <Route element={<Layout />}>
           <Route index element={<Portal />} />
           <Route path="configuracion/cuenta" element={<CambiarPassword />} />
+          {sesion.practica.revisa && <Route path="practica" element={<PanelPractica />} />}
           <Route path="*" element={<Navigate to="/" />} />
         </Route>
       </Routes>
@@ -101,9 +105,50 @@ export function App() {
         <Route path="configuracion/empresa" element={esAdmin ? <MiEmpresa /> : <Navigate to="/" />} />
         <Route path="configuracion/usuarios" element={esAdmin ? <Usuarios /> : <Navigate to="/" />} />
         <Route path="configuracion/cuenta" element={<CambiarPassword />} />
+        {sesion.empresaActiva.esPractica && <Route path="caso-practico" element={<CasoPractico />} />}
+        {sesion.practica.revisa && <Route path="practica" element={<PanelPractica />} />}
         <Route path="*" element={<Navigate to="/" />} />
       </Route>
     </Routes>
+  );
+}
+
+/** Panel del modo práctica para quien no ha elegido empresa, como el profesor al entrar. */
+function PanelSinEmpresa() {
+  const { sesion, cerrarSesion } = useSesion();
+  const propias = sesion?.empresas.filter((e) => !e.soloLectura) ?? [];
+  return (
+    <div className="min-h-screen">
+      <header className="flex flex-wrap items-center gap-3 border-b border-slate-200 bg-white px-4 py-3">
+        <span className="font-semibold text-sky-800">ERP · Modo práctica</span>
+        <div className="ml-auto flex items-center gap-3 text-sm">
+          <span className="hidden text-slate-600 sm:inline">{sesion?.usuario.nombre}</span>
+          <button className="boton-secundario" onClick={() => void cerrarSesion()}>
+            Salir
+          </button>
+        </div>
+      </header>
+      <main className="space-y-6 p-4 md:p-8">
+        {propias.length > 0 && <ElegirEmpresaEnLinea />}
+        <PanelPractica />
+      </main>
+    </div>
+  );
+}
+
+/** Botones para entrar a una empresa propia desde el panel. */
+function ElegirEmpresaEnLinea() {
+  const { sesion, cambiarEmpresa } = useSesion();
+  const propias = sesion?.empresas.filter((e) => !e.soloLectura) ?? [];
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <span className="text-slate-600">Tus empresas:</span>
+      {propias.map((e) => (
+        <button key={e.id} className="boton-secundario py-1" onClick={() => void cambiarEmpresa(e.id)}>
+          {e.razonSocial}
+        </button>
+      ))}
+    </div>
   );
 }
 

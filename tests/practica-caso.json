@@ -1,0 +1,382 @@
+{
+ "movimientos": [
+  {
+   "n": 1,
+   "fecha": "2026-11-02",
+   "tipo": "compra_factura",
+   "folio": 45821,
+   "venc": "2026-12-02",
+   "rut": "96.812.330-0",
+   "lineas": [
+    {
+     "codigo": "P-001",
+     "descripcion": "Resma papel carta 500 hojas",
+     "cantidad": 100,
+     "precio": 2950
+    },
+    {
+     "codigo": "P-002",
+     "descripcion": "Resma papel oficio 500 hojas",
+     "cantidad": 50,
+     "precio": 3350
+    }
+   ]
+  },
+  {
+   "n": 2,
+   "fecha": "2026-11-03",
+   "tipo": "venta_factura",
+   "folio": 1,
+   "rut": "78.114.502-5",
+   "lineas": [
+    {
+     "codigo": "P-001",
+     "descripcion": "Resma papel carta 500 hojas",
+     "cantidad": 40,
+     "precio": 4200
+    },
+    {
+     "codigo": "P-003",
+     "descripcion": "Cuaderno universitario 100 hojas",
+     "cantidad": 120,
+     "precio": 1890
+    },
+    {
+     "codigo": "P-005",
+     "descripcion": "Archivador lomo ancho",
+     "cantidad": 30,
+     "precio": 2300
+    }
+   ]
+  },
+  {
+   "n": 3,
+   "fecha": "2026-11-04",
+   "tipo": "venta_boleta",
+   "folio": 1,
+   "lineas": [
+    {
+     "codigo": "P-007",
+     "descripcion": "Corchetera metálica",
+     "cantidad": 2,
+     "precio": 5900
+    },
+    {
+     "codigo": "P-008",
+     "descripcion": "Caja de corchetes 26/6",
+     "cantidad": 4,
+     "precio": 990
+    }
+   ]
+  },
+  {
+   "n": 4,
+   "fecha": "2026-11-05",
+   "tipo": "compra_exenta",
+   "folio": 1203,
+   "rut": "76.455.098-6",
+   "lineas": [
+    {
+     "codigo": null,
+     "descripcion": "Arriendo local comercial noviembre 2026",
+     "cantidad": 1,
+     "precio": 650000
+    }
+   ]
+  },
+  {
+   "n": 5,
+   "fecha": "2026-11-05",
+   "tipo": "pago",
+   "ref": 4,
+   "monto": 650000
+  },
+  {
+   "n": 6,
+   "fecha": "2026-11-07",
+   "tipo": "venta_factura",
+   "folio": 2,
+   "rut": "77.320.918-9",
+   "lineas": [
+    {
+     "codigo": "P-006",
+     "descripcion": "Tóner láser negro compatible",
+     "cantidad": 4,
+     "precio": 24900
+    },
+    {
+     "codigo": "P-009",
+     "descripcion": "Calculadora de escritorio 12 dígitos",
+     "cantidad": 3,
+     "precio": 8900
+    },
+    {
+     "codigo": "S-002",
+     "descripcion": "Despacho a domicilio",
+     "cantidad": 1,
+     "precio": 3500
+    }
+   ]
+  },
+  {
+   "n": 7,
+   "fecha": "2026-11-08",
+   "tipo": "venta_nc",
+   "folio": 1,
+   "ref": 2,
+   "motivo": "Devolución de 10 archivadores dañados",
+   "rut": "78.114.502-5",
+   "lineas": [
+    {
+     "codigo": "P-005",
+     "descripcion": "Archivador lomo ancho",
+     "cantidad": 10,
+     "precio": 2300
+    }
+   ]
+  },
+  {
+   "n": 8,
+   "fecha": "2026-11-10",
+   "tipo": "compra_factura",
+   "folio": 7789,
+   "venc": "2026-12-10",
+   "rut": "76.233.871-8",
+   "lineas": [
+    {
+     "codigo": "P-003",
+     "descripcion": "Cuaderno universitario 100 hojas",
+     "cantidad": 150,
+     "precio": 1150
+    },
+    {
+     "codigo": "P-006",
+     "descripcion": "Tóner láser negro compatible",
+     "cantidad": 10,
+     "precio": 15800
+    },
+    {
+     "codigo": "P-010",
+     "descripcion": "Carpeta con acoclip",
+     "cantidad": 200,
+     "precio": 190
+    }
+   ]
+  },
+  {
+   "n": 9,
+   "fecha": "2026-11-13",
+   "tipo": "compra_factura",
+   "folio": 3345,
+   "venc": "2026-11-28",
+   "rut": "96.771.450-K",
+   "lineas": [
+    {
+     "codigo": null,
+     "descripcion": "Consumo eléctrico octubre 2026",
+     "cantidad": 1,
+     "precio": 85000
+    }
+   ]
+  },
+  {
+   "n": 10,
+   "fecha": "2026-11-14",
+   "tipo": "cobro",
+   "ref": 2,
+   "monto": 524552
+  },
+  {
+   "n": 11,
+   "fecha": "2026-11-15",
+   "tipo": "venta_factura",
+   "folio": 3,
+   "rut": "76.902.341-0",
+   "lineas": [
+    {
+     "codigo": "P-001",
+     "descripcion": "Resma papel carta 500 hojas",
+     "cantidad": 30,
+     "precio": 4200
+    },
+    {
+     "codigo": "P-004",
+     "descripcion": "Lápiz pasta azul, caja de 50",
+     "cantidad": 5,
+     "precio": 6500
+    },
+    {
+     "codigo": "S-001",
+     "descripcion": "Servicio de impresión y anillado",
+     "cantidad": 20,
+     "precio": 2500
+    }
+   ]
+  },
+  {
+   "n": 12,
+   "fecha": "2026-11-17",
+   "tipo": "compra_nc",
+   "folio": 912,
+   "ref": 1,
+   "motivo": "Devolución de 10 resmas oficio con humedad",
+   "rut": "96.812.330-0",
+   "lineas": [
+    {
+     "codigo": "P-002",
+     "descripcion": "Resma papel oficio 500 hojas",
+     "cantidad": 10,
+     "precio": 3350
+    }
+   ]
+  },
+  {
+   "n": 13,
+   "fecha": "2026-11-18",
+   "tipo": "venta_boleta",
+   "folio": 2,
+   "lineas": [
+    {
+     "codigo": "P-003",
+     "descripcion": "Cuaderno universitario 100 hojas",
+     "cantidad": 10,
+     "precio": 1890
+    },
+    {
+     "codigo": "P-010",
+     "descripcion": "Carpeta con acoclip",
+     "cantidad": 20,
+     "precio": 390
+    }
+   ]
+  },
+  {
+   "n": 14,
+   "fecha": "2026-11-19",
+   "tipo": "compra_factura",
+   "folio": 556,
+   "venc": "2026-11-19",
+   "rut": "77.018.236-0",
+   "lineas": [
+    {
+     "codigo": null,
+     "descripcion": "Flete Santiago-Temuco, mercadería factura 7789",
+     "cantidad": 1,
+     "precio": 40000
+    }
+   ]
+  },
+  {
+   "n": 15,
+   "fecha": "2026-11-19",
+   "tipo": "pago",
+   "ref": 14,
+   "monto": 47600
+  },
+  {
+   "n": 16,
+   "fecha": "2026-11-20",
+   "tipo": "pago",
+   "ref": 1,
+   "monto": 510510
+  },
+  {
+   "n": 17,
+   "fecha": "2026-11-20",
+   "tipo": "pago",
+   "ref": 9,
+   "monto": 101150
+  },
+  {
+   "n": 18,
+   "fecha": "2026-11-21",
+   "tipo": "venta_factura",
+   "folio": 4,
+   "rut": "77.655.120-1",
+   "lineas": [
+    {
+     "codigo": "P-002",
+     "descripcion": "Resma papel oficio 500 hojas",
+     "cantidad": 25,
+     "precio": 4800
+    },
+    {
+     "codigo": "P-005",
+     "descripcion": "Archivador lomo ancho",
+     "cantidad": 20,
+     "precio": 2300
+    },
+    {
+     "codigo": "P-009",
+     "descripcion": "Calculadora de escritorio 12 dígitos",
+     "cantidad": 2,
+     "precio": 8900
+    },
+    {
+     "codigo": "P-008",
+     "descripcion": "Caja de corchetes 26/6",
+     "cantidad": 30,
+     "precio": 990
+    }
+   ]
+  },
+  {
+   "n": 19,
+   "fecha": "2026-11-25",
+   "tipo": "cobro",
+   "ref": 6,
+   "monto": 154462
+  },
+  {
+   "n": 20,
+   "fecha": "2026-11-26",
+   "tipo": "pago",
+   "ref": 8,
+   "monto": 200000
+  },
+  {
+   "n": 21,
+   "fecha": "2026-11-28",
+   "tipo": "manual",
+   "glosa": "Comisión de mantención de cuenta corriente",
+   "lineas": [
+    {
+     "codigo": "4.1.09",
+     "debe": 9900,
+     "haber": 0
+    },
+    {
+     "codigo": "1.1.02",
+     "debe": 0,
+     "haber": 9900
+    }
+   ]
+  },
+  {
+   "n": 22,
+   "fecha": "2026-11-30",
+   "tipo": "venta_boleta",
+   "folio": 3,
+   "lineas": [
+    {
+     "codigo": "P-001",
+     "descripcion": "Resma papel carta 500 hojas",
+     "cantidad": 5,
+     "precio": 4200
+    },
+    {
+     "codigo": "S-001",
+     "descripcion": "Servicio de impresión y anillado",
+     "cantidad": 4,
+     "precio": 2500
+    }
+   ]
+  }
+ ],
+ "contable": {
+  "mercaderias": 1852992,
+  "costoVentas": 639008,
+  "banco": 7159854,
+  "caja": 287417
+ }
+}

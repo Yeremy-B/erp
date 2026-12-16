@@ -139,8 +139,11 @@ export function ElegirEmpresa() {
                 className="boton-secundario w-full justify-between"
                 onClick={() => cambiarEmpresa(e.id).catch((err) => setError(mensajeDeError(err)))}
               >
-                <span>{e.razonSocial}</span>
-                <span className="text-xs text-slate-500">{e.rol}</span>
+                <span>
+                  {e.razonSocial}
+                  {e.esPractica && e.alumno && <span className="text-slate-500"> · {e.alumno}</span>}
+                </span>
+                <span className="text-xs text-slate-500">{e.soloLectura ? 'revisión' : e.esPractica ? 'práctica' : e.rol}</span>
               </button>
             </li>
           ))}

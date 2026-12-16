@@ -4,6 +4,8 @@ import { obtenerDb } from '../db/index.ts';
 import { usuarioEmpresa, usuarios } from '../db/schema.ts';
 import { COOKIE_SESION, leerToken } from '../services/sesion.ts';
 import type { Rol } from '../../shared/roles.ts';
+import { esEmpresaPractica, puedeRevisar } from '../services/practica.ts';
+import { contextoPeticion } from '../services/contexto.ts';
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -13,6 +15,8 @@ declare global {
       /** Empresa activa, ya verificada contra la base de datos. */
       empresaId?: number;
       rol?: Rol;
+      /** Profesor revisando la empresa de práctica de un alumno: solo puede mirar. */
+      soloLectura?: boolean;
       tokenEmpresa?: number | null;
     }
   }
@@ -54,11 +58,26 @@ export async function requireEmpresa(req: Request, res: Response, next: NextFunc
         eq(usuarioEmpresa.activo, true),
       ),
     );
-  if (!vinculo) return res.status(403).json({ error: 'No tienes acceso a esta empresa' });
+  if (!vinculo) {
+    // El profesor (o quien administra el modo práctica) entra a mirar la empresa de un alumno
+    // con los permisos de administrador, pero solo para leer: nada que cambie datos.
+    if (await puedeRevisar(obtenerDb(), req.usuarioId, req.tokenEmpresa)) {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        return res.status(403).json({ error: 'Estás revisando la empresa de un alumno: solo puedes mirar, no cambiar datos.' });
+      }
+      req.empresaId = req.tokenEmpresa;
+      req.rol = 'administrador';
+      req.soloLectura = true;
+      return contextoPeticion.run({ practica: true }, () => next());
+    }
+    return res.status(403).json({ error: 'No tienes acceso a esta empresa' });
+  }
 
   req.empresaId = req.tokenEmpresa;
   req.rol = vinculo.rol;
-  next();
+  // Los PDF que se armen en esta petición necesitan saber si la empresa es de práctica.
+  const practica = await esEmpresaPractica(obtenerDb(), req.tokenEmpresa);
+  contextoPeticion.run({ practica }, () => next());
 }
 
 /** Deja pasar solo a los roles indicados en la empresa activa. */

@@ -58,6 +58,13 @@ export function Layout() {
       : sesion.empresaActiva.esTrabajador
         ? [{ enlaces: [...MENU[0]!.enlaces, { a: '/mi-portal', texto: 'Mi portal' }] }, ...MENU.slice(1)]
         : MENU;
+  // Enlaces del modo práctica: el caso para el alumno, el panel para quien revisa.
+  const enlacesPractica: Enlace[] = [
+    ...(sesion.empresaActiva.esPractica ? [{ a: '/caso-practico', texto: 'Caso práctico' }] : []),
+    ...(sesion.practica.revisa ? [{ a: '/practica', texto: 'Panel del modo práctica' }] : []),
+  ];
+  const menuFinal = enlacesPractica.length ? [{ titulo: 'Modo práctica', enlaces: enlacesPractica }, ...menu] : menu;
+  const activa = sesion.empresaActiva;
 
   return (
     <div className="min-h-screen md:flex">
@@ -66,7 +73,7 @@ export function Layout() {
       >
         <div className="hidden px-5 py-5 text-lg font-semibold text-sky-800 md:block">ERP</div>
         <nav className="space-y-5 px-3 pb-6 md:pt-0 pt-3">
-          {menu.map((grupo, i) => (
+          {menuFinal.map((grupo, i) => (
             <div key={i}>
               {grupo.titulo && (
                 <p className="px-2 pb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">{grupo.titulo}</p>
@@ -113,16 +120,19 @@ export function Layout() {
             >
               {sesion.empresas.map((e) => (
                 <option key={e.id} value={e.id}>
-                  {e.razonSocial}
+                  {e.esPractica ? `Práctica · ${e.alumno ?? e.razonSocial}` : e.razonSocial}
                 </option>
               ))}
             </select>
           ) : (
-            <span className="font-medium">{sesion.empresaActiva.razonSocial}</span>
+            <span className="font-medium">
+              {activa.razonSocial}
+              {activa.esPractica && activa.alumno && <span className="font-normal text-slate-500"> · {activa.alumno}</span>}
+            </span>
           )}
           <div className="ml-auto flex items-center gap-3 text-sm">
             <span className="hidden text-slate-600 sm:inline">
-              {sesion.usuario.nombre} · {NOMBRE_ROL[sesion.empresaActiva.rol]}
+              {sesion.usuario.nombre} · {activa.soloLectura ? 'Revisión' : NOMBRE_ROL[activa.rol]}
             </span>
             <button className="boton-secundario" onClick={() => void cerrarSesion()}>
               Salir
@@ -130,6 +140,15 @@ export function Layout() {
           </div>
           {error && <p className="w-full text-sm text-red-600">{error}</p>}
         </header>
+        {activa.soloLectura ? (
+          <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+            Estás revisando la empresa de práctica de {activa.alumno ?? 'un alumno'}: solo puedes mirar, no cambiar datos.
+          </div>
+        ) : activa.esPractica ? (
+          <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+            Empresa de práctica: los datos son ficticios y los documentos no tienen validez tributaria.
+          </div>
+        ) : null}
         <main className="flex-1 p-4 md:p-8">
           <Outlet />
         </main>

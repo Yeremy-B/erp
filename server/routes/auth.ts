@@ -67,11 +67,14 @@ rutasAuth.post('/login', async (req, res) => {
   }
 
   const lista = await empresasDelUsuario(usuario.id);
-  if (lista.length === 0) {
+  // El profesor puede entrar aunque todavía no haya empresas de práctica.
+  if (lista.length === 0 && !usuario.esProfesor) {
     return res.status(403).json({ error: 'Tu usuario no está activo en ninguna empresa' });
   }
-  // Con una sola empresa, entra directo a ella.
-  const empresaId = lista.length === 1 ? lista[0]!.id : null;
+  // Con una sola empresa propia, entra directo a ella. Las empresas de práctica que solo
+  // revisa no cuentan: el profesor parte en el panel del modo práctica.
+  const propias = lista.filter((e) => !e.soloLectura);
+  const empresaId = propias.length === 1 ? propias[0]!.id : null;
   guardarCookie(res, { sub: usuario.id, emp: empresaId });
   await registrarAuditoria({ empresaId, usuarioId: usuario.id, accion: 'login', entidad: 'usuario', entidadId: usuario.id });
   res.json(await armarSesion(usuario.id, empresaId));

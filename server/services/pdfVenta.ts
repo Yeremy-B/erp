@@ -1,4 +1,5 @@
 import PDFDocument from 'pdfkit';
+import { marcarSiEsPractica } from './pdfPractica.ts';
 import type { DocumentoVentaCompleto } from './ventas.ts';
 import { formatearRut } from '../../shared/rut.ts';
 import { formatearCantidad, formatearDia, formatearPesos } from '../../shared/formato.ts';
@@ -27,6 +28,7 @@ export function pdfDocumentoVenta(doc: DocumentoVentaCompleto): Promise<Buffer> 
   });
   const partes: Buffer[] = [];
   pdf.on('data', (c: Buffer) => partes.push(c));
+  marcarSiEsPractica(pdf);
   const listo = new Promise<Buffer>((resolve, reject) => {
     pdf.on('end', () => resolve(Buffer.concat(partes)));
     pdf.on('error', reject);

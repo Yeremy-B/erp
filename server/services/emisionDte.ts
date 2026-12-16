@@ -4,6 +4,7 @@ import { configuracionDte, documentosVenta, emisionesDte } from '../db/schema.ts
 import { registrarAuditoria } from './auditoria.ts';
 import { guardarDocumento } from './documentos.ts';
 import { ErrorNegocio } from './errores.ts';
+import { esEmpresaPractica } from './practica.ts';
 import { obtenerDocumentoVenta, totalNotasCredito } from './ventas.ts';
 import {
   ErrorProveedorDte,
@@ -78,6 +79,9 @@ export async function emitirDte(db: Db, empresaId: number, usuarioId: number, do
   if (doc.estado !== 'emitido') throw new ErrorNegocio('El documento está anulado', 409);
   const config = await obtenerConfiguracionDte(db, empresaId);
   if (!config) throw new ErrorNegocio('Primero completa la configuración de facturación electrónica', 409);
+  if (config.proveedor !== 'simulado' && (await esEmpresaPractica(db, empresaId))) {
+    throw new ErrorNegocio('En una empresa de práctica la facturación electrónica es solo simulada', 409);
+  }
   if (!proveedorDisponible(config.proveedor)) {
     throw new ErrorNegocio('El servidor no tiene las credenciales del proveedor. Pide que agreguen LIBREDTE_HASH al archivo .env.', 409);
   }

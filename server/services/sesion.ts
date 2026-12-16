@@ -1,10 +1,11 @@
 import jwt from 'jsonwebtoken';
 import type { Response } from 'express';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { env } from '../env.ts';
 import { obtenerDb } from '../db/index.ts';
 import { empresas, trabajadores, usuarioEmpresa, usuarios } from '../db/schema.ts';
 import type { EmpresaDeUsuario, Sesion } from '../../shared/tipos.ts';
+import { permisosPractica } from './practica.ts';
 
 export const COOKIE_SESION = 'erp_sesion';
 const DURACION_HORAS = 8;
@@ -49,22 +50,45 @@ export function borrarCookie(res: Response): void {
   res.clearCookie(COOKIE_SESION, { path: '/' });
 }
 
-/** Empresas en que el usuario está activo, con su rol. */
+/**
+ * Empresas en que el usuario está activo, con su rol. A quien revisa el modo práctica
+ * (profesor o administrador del sistema) se le suman las empresas de práctica de los
+ * alumnos, para entrar a mirarlas sin poder cambiarlas.
+ */
 export async function empresasDelUsuario(usuarioId: number): Promise<EmpresaDeUsuario[]> {
-  const filas = await obtenerDb()
+  const db = obtenerDb();
+  const filas = await db
     .select({
       id: empresas.id,
       rut: empresas.rut,
       razonSocial: empresas.razonSocial,
       rol: usuarioEmpresa.rol,
       esTrabajador: sql<boolean>`${trabajadores.id} is not null`,
+      esPractica: empresas.esPractica,
+      alumno: usuarios.nombre,
     })
     .from(usuarioEmpresa)
     .innerJoin(empresas, eq(empresas.id, usuarioEmpresa.empresaId))
+    .leftJoin(usuarios, eq(usuarios.id, empresas.practicaDe))
     .leftJoin(trabajadores, and(eq(trabajadores.empresaId, usuarioEmpresa.empresaId), eq(trabajadores.usuarioId, usuarioEmpresa.usuarioId)))
     .where(and(eq(usuarioEmpresa.usuarioId, usuarioId), eq(usuarioEmpresa.activo, true)))
     .orderBy(empresas.razonSocial);
-  return filas;
+  const lista: EmpresaDeUsuario[] = filas;
+
+  if ((await permisosPractica(db, usuarioId)).revisa) {
+    const propias = new Set(filas.map((f) => f.id));
+    const practica = await db
+      .select({ id: empresas.id, rut: empresas.rut, razonSocial: empresas.razonSocial, alumno: usuarios.nombre })
+      .from(empresas)
+      .leftJoin(usuarios, eq(usuarios.id, empresas.practicaDe))
+      .where(eq(empresas.esPractica, true))
+      .orderBy(asc(usuarios.nombre), asc(empresas.id));
+    for (const e of practica) {
+      if (propias.has(e.id)) continue;
+      lista.push({ ...e, rol: 'administrador', esTrabajador: false, esPractica: true, soloLectura: true });
+    }
+  }
+  return lista;
 }
 
 /** Arma la sesión que ve el frontend. */
@@ -81,5 +105,5 @@ export async function armarSesion(usuarioId: number, empresaActivaId: number | n
   if (!usuario) return null;
   const lista = await empresasDelUsuario(usuarioId);
   const empresaActiva = lista.find((e) => e.id === empresaActivaId) ?? null;
-  return { usuario, empresas: lista, empresaActiva };
+  return { usuario, empresas: lista, empresaActiva, practica: await permisosPractica(obtenerDb(), usuarioId) };
 }

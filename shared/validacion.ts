@@ -73,3 +73,27 @@ export const cambioUsuarioSchema = z
     activo: z.boolean().optional(),
   })
   .refine((v) => v.rol !== undefined || v.activo !== undefined, 'No hay cambios');
+
+// ─── Modo práctica ───────────────────────────────────────────────────────────
+
+export const alumnoSchema = z.object({ nombre: texto(120), email: emailSchema });
+
+/** Alta de alumnos, de a uno o una lista pegada desde Excel. */
+export const nuevosAlumnosSchema = z.object({
+  alumnos: z.array(alumnoSchema).min(1, 'Agrega al menos un alumno').max(100, 'Agrega hasta 100 alumnos por vez'),
+});
+
+export const nuevoProfesorSchema = z.object({ nombre: texto(120), email: emailSchema });
+
+export const revisionPracticaSchema = z.object({
+  /** Nota chilena de 1,0 a 7,0. Opcional: puede ser solo un comentario. */
+  nota: z
+    .number({ message: 'La nota debe ser un número' })
+    .min(1, 'La nota va de 1,0 a 7,0')
+    .max(7, 'La nota va de 1,0 a 7,0')
+    .refine((n) => Number.isInteger(Math.round(n * 10)) && Math.abs(n * 10 - Math.round(n * 10)) < 1e-9, 'La nota lleva un decimal')
+    .optional()
+    .nullable()
+    .transform((v) => v ?? null),
+  comentario: texto(2000),
+});

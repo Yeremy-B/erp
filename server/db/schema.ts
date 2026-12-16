@@ -56,6 +56,10 @@ export const empresas = pgTable('empresas', {
   ciudad: varchar('ciudad', { length: 100 }).notNull(),
   email: varchar('email', { length: 200 }),
   telefono: varchar('telefono', { length: 30 }),
+  /** Empresa de práctica de un alumno: datos ficticios, PDF marcados y facturación solo simulada. */
+  esPractica: boolean('es_practica').notNull().default(false),
+  /** Alumno dueño de la empresa de práctica. */
+  practicaDe: integer('practica_de').references((): AnyPgColumn => usuarios.id, { onDelete: 'set null' }),
   creadaEn: timestamp('creada_en', { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -66,6 +70,8 @@ export const usuarios = pgTable('usuarios', {
   email: varchar('email', { length: 200 }).notNull().unique(),
   passwordHash: text('password_hash').notNull(),
   debeCambiarPassword: boolean('debe_cambiar_password').notNull().default(false),
+  /** Profesor: entra a revisar, solo mirando, todas las empresas de práctica. */
+  esProfesor: boolean('es_profesor').notNull().default(false),
   creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -84,6 +90,22 @@ export const usuarioEmpresa = pgTable(
     creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.usuarioId, t.empresaId] }), index('usuario_empresa_empresa_idx').on(t.empresaId)],
+);
+
+/** Revisiones del profesor a la empresa de práctica de un alumno: nota de 1,0 a 7,0 y comentario. */
+export const revisionesPractica = pgTable(
+  'revisiones_practica',
+  {
+    id: serial('id').primaryKey(),
+    empresaId: integer('empresa_id')
+      .notNull()
+      .references(() => empresas.id, { onDelete: 'cascade' }),
+    profesorId: integer('profesor_id').references(() => usuarios.id, { onDelete: 'set null' }),
+    nota: numeric('nota', { precision: 2, scale: 1, mode: 'number' }),
+    comentario: text('comentario').notNull(),
+    creadaEn: timestamp('creada_en', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('revisiones_practica_empresa_idx').on(t.empresaId, t.creadaEn)],
 );
 
 /** Registro de acciones importantes. No se edita ni se borra. */

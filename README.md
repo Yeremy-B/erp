@@ -205,6 +205,18 @@ TEST_DATABASE_URL=postgres://usuario:clave@localhost:5432/erp_test npm test
 - Se guardan el XML y el PDF del proveedor en Documentos, el folio del SII y el estado (enviado, aceptado, con reparos, rechazado, error). Un envío con error o rechazo se puede volver a emitir.
 - **Para usar LibreDTE:** crear la cuenta de la empresa, subir el certificado digital y los folios (CAF) de certificación en LibreDTE, y poner en `.env` `LIBREDTE_HASH` (la clave de API del usuario) y, si corresponde, `LIBREDTE_URL`. Estas claves nunca van en el código ni en la base.
 
+## Modo práctica
+
+Para que un curso practique con el ERP sin datos reales. Cada alumno trabaja en su propia empresa ficticia y el profesor revisa a todos.
+
+- **Quién administra:** el administrador de una empresa normal (la del colegio o la de quien instaló el sistema). Entra a **Modo práctica → Panel del modo práctica**.
+- **Alumnos:** se agregan en el panel, uno por línea (`Nombre, email`). A cada uno se le crea la empresa **Comercial Los Copihues SpA** con un RUT ficticio distinto (desde 77.900.001-K) y queda como su administrador. La contraseña temporal se muestra una sola vez y deben cambiarla al entrar.
+- **Datos de ejemplo** (`shared/practica.ts`): plan de cuentas base más Publicidad y Fletes, 9 clientes y proveedores, 12 productos, inventario inicial en la bodega principal y asiento de apertura del 01-11-2026. Todo es ficticio (correos `.example`).
+- **Caso de noviembre 2026:** 22 movimientos (compras, ventas, notas de crédito, cobros, pagos y un asiento) que el alumno ve en **Caso práctico**. El ERP compara lo que registró con la solución: documentos por folio y total, IVA débito y crédito, saldos por cobrar y por pagar, y stock final de cada producto. El alumno ve si cada punto cuadra; quien revisa ve además la cifra esperada.
+- **Profesores:** se agregan en el panel. Ven la empresa de cada alumno, su avance, y dejan nota (1,0 a 7,0) y comentario. Pueden entrar a mirar los datos de un alumno, pero el servidor rechaza cualquier cambio (solo lectura).
+- **Reiniciar:** el alumno (o quien administra) puede dejar su empresa como al principio. Se borra lo que registró y se conservan las revisiones del profesor.
+- **Sin validez:** los PDF de una empresa de práctica llevan la marca "DOCUMENTO DE PRÁCTICA" y la facturación electrónica funciona solo en simulación.
+
 ## Documentos
 
 - Formatos: PDF, PNG, JPG, Word (.docx), Excel (.xlsx), CSV, XML y texto, hasta 10 MB.
