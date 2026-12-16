@@ -1,0 +1,1 @@
+ALTER TYPE "public"."tipo_movimiento" ADD VALUE 'ajuste_costo_venta';

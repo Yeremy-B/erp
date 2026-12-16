@@ -1,0 +1,1 @@
+ALTER TABLE "trabajadores" ADD COLUMN "causal_termino" smallint;
